@@ -2,6 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ===================== Helper functions =====================
+
     function signedIn() {
       return request.auth != null;
     }
@@ -34,7 +36,7 @@ service cloud.firestore {
       return getAfter(/databases/$(database)/documents/shipments/$(shipmentId)).data.customerId == request.auth.uid;
     }
 
-    // Isi commit ke baad is shipment ka rider wohi hoga aur status assigned
+    // Isi commit ke baad shipment ka rider wohi ho aur status assigned ho
     function riderAssignedAfter(shipmentId) {
       let s = getAfter(/databases/$(database)/documents/shipments/$(shipmentId)).data;
       return s.riderId == request.auth.uid && s.status == 'assigned';
@@ -46,11 +48,26 @@ service cloud.firestore {
       return s.riderId == request.auth.uid && s.status == status;
     }
 
-    // Assigned rider, aur parcel abhi raste mein (delivered ya cancelled nahi)
+    // Assigned rider, aur parcel abhi raste mein
     function isTrackingRiderOf(shipmentId) {
       let s = get(/databases/$(database)/documents/shipments/$(shipmentId)).data;
       return s.riderId == request.auth.uid
         && s.status in ['assigned', 'picked_up', 'in_transit'];
+    }
+
+    // Isi commit ke baad job is rider ke naam "taken" hoga
+    function jobTakenBy(jobId, uid) {
+      let j = getAfter(/databases/$(database)/documents/jobs/$(jobId)).data;
+      return j.status == 'taken' && j.riderId == uid;
+    }
+
+    // Job ki cheezein shipment se milti hon
+    function shipmentMatchesJob(id, job) {
+      let s = getAfter(/databases/$(database)/documents/shipments/$(id)).data;
+      return s.customerId == request.auth.uid
+        && s.price == job.price
+        && s.pickup == job.pickup
+        && s.drop == job.drop;
     }
 
     // Rating: shipment delivered ho, isi customer ki, isi rider ki
@@ -61,8 +78,7 @@ service cloud.firestore {
         && s.riderId == rating.riderId;
     }
 
-    // Rider ke hisaab mein jo rating jud rahi hai: nayi ho, isi batch mein
-    // bane, isi customer ki ho aur isi rider ki ho
+    // Rider ke hisaab mein jo rating jud rahi hai: nayi, isi batch mein, isi customer ki
     function newRatingFor(ratingId, riderId) {
       let r = getAfter(/databases/$(database)/documents/ratings/$(ratingId)).data;
       return !exists(/databases/$(database)/documents/ratings/$(ratingId))
@@ -106,20 +122,7 @@ service cloud.firestore {
         && n.userId == r.riderId;
     }
 
-    // Isi commit ke baad job is rider ke naam "taken" hoga
-    function jobTakenBy(jobId, uid) {
-      let j = getAfter(/databases/$(database)/documents/jobs/$(jobId)).data;
-      return j.status == 'taken' && j.riderId == uid;
-    }
-
-    // Job ki cheezein shipment se milti hon
-    function shipmentMatchesJob(id, job) {
-      let s = getAfter(/databases/$(database)/documents/shipments/$(id)).data;
-      return s.customerId == request.auth.uid
-        && s.price == job.price
-        && s.pickup == job.pickup
-        && s.drop == job.drop;
-    }
+    // ===================== users =====================
 
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -191,6 +194,8 @@ service cloud.firestore {
       }
     }
 
+    // ===================== shipments =====================
+
     match /shipments/{shipmentId} {
       allow read: if signedIn()
         && (resource.data.customerId == request.auth.uid
@@ -242,7 +247,6 @@ service cloud.firestore {
         && jobTakenBy(shipmentId, request.auth.uid);
 
       // Rider status aage badhata hai: assigned -> picked_up -> in_transit
-      // Har badlav ke saath uska event bhi isi batch mein likha jana zaroori hai
       allow update: if signedIn()
         && resource.data.riderId == request.auth.uid
         && (
@@ -261,8 +265,7 @@ service cloud.firestore {
             && existsAfter(/databases/$(database)/documents/shipments/$(shipmentId)/events/in_transit))
         );
 
-      // Delivery: in_transit se delivered. Delivered event mein sahi code hona
-      // zaroori hai (wo event ki rule check karti hai).
+      // Delivery: in_transit se delivered (event mein sahi code zaroori)
       allow update: if signedIn()
         && resource.data.riderId == request.auth.uid
         && resource.data.status == 'in_transit'
@@ -291,7 +294,6 @@ service cloud.firestore {
           && request.resource.data.at == request.time
           && riderAssignedAfter(shipmentId);
 
-        // Rider ka picked_up / in_transit event (document ID = status)
         allow create: if signedIn()
           && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
           && request.resource.data.status in ['picked_up', 'in_transit']
@@ -300,7 +302,6 @@ service cloud.firestore {
           && request.resource.data.at == request.time
           && riderMovedAfter(shipmentId, request.resource.data.status);
 
-        // Delivered event: code secret/otp se milna chahiye
         allow create: if signedIn()
           && request.resource.data.keys().hasOnly(['status', 'at', 'by', 'code'])
           && request.resource.data.status == 'delivered'
@@ -317,7 +318,6 @@ service cloud.firestore {
       match /photos/{photoId} {
         allow read: if signedIn() && canViewShipment(shipmentId);
 
-        // Customer ki parcel photo
         allow create: if signedIn()
           && willOwnShipment(shipmentId)
           && photoId == 'main'
@@ -326,7 +326,6 @@ service cloud.firestore {
           && request.resource.data.data.size() <= 307200
           && request.resource.data.createdAt == request.time;
 
-        // Rider ki delivery ki proof photo
         allow create: if signedIn()
           && photoId == 'proof'
           && request.resource.data.keys().hasOnly(['data', 'createdAt'])
@@ -352,7 +351,7 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Rider ki live location: customer aur rider padhein, sirf rider likhe
+      // Rider ki live location
       match /live/{docId} {
         allow read: if signedIn() && canViewShipment(shipmentId);
 
@@ -372,14 +371,14 @@ service cloud.firestore {
       }
     }
 
+    // ===================== jobs =====================
+
     match /jobs/{jobId} {
-      // Rider sirf khule jobs dekhe; customer aur assigned rider apna job
       allow read: if signedIn() && (
         (resource.data.status == 'open' && isRider())
         || resource.data.customerId == request.auth.uid
         || resource.data.riderId == request.auth.uid);
 
-      // Job sirf usi batch mein ban sakta hai jisme uski shipment ban rahi ho
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
              'trackingId', 'customerId', 'status', 'riderId', 'pickup', 'drop',
@@ -395,7 +394,6 @@ service cloud.firestore {
         && request.resource.data.riderEarning <= request.resource.data.price
         && request.resource.data.createdAt == request.time;
 
-      // Accept: sirf khula job, sirf free online rider, sirf apne naam
       allow update: if signedIn()
         && resource.data.status == 'open'
         && resource.data.riderId == null
@@ -409,7 +407,8 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Rider ki kamayi: delivery ke saath, raqam job ki riderEarning ke barabar
+    // ===================== earnings =====================
+
     match /earnings/{jobId} {
       allow read: if signedIn() && resource.data.riderId == request.auth.uid;
 
@@ -425,9 +424,9 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Customer ki rating: har shipment ki ek, aur rider ka hisaab usi batch mein
+    // ===================== ratings =====================
+
     match /ratings/{shipmentId} {
-      // resource == null: abhi rating nahi di, to "maujood nahi" wapas aaye
       allow read: if signedIn()
         && (resource == null
             || resource.data.customerId == request.auth.uid
@@ -450,7 +449,6 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Rider ka jama-shuda hisaab: sirf +1 aur +stars, aur sirf nayi rating ke saath
     match /riderStats/{riderId} {
       allow read: if signedIn();
 
@@ -471,6 +469,8 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ===================== notifications =====================
+
     match /notifications/{notifId} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid;
 
@@ -482,7 +482,6 @@ service cloud.firestore {
         && (statusNotifOk(notifId, request.resource.data)
             || ratingNotifOk(notifId, request.resource.data));
 
-      // Sirf padha hua nishan, aur sirf apna
       allow update: if signedIn()
         && resource.data.userId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
@@ -490,5 +489,7 @@ service cloud.firestore {
 
       allow delete: if signedIn() && resource.data.userId == request.auth.uid;
     }
+
+    // Baaqi sab kuch band (default deny)
   }
 }

@@ -5,6 +5,9 @@ A new Flutter project.
 ## Getting Started
 
 This project is a starting point for a Flutter application.
+## Download
+
+[Download APK (v1.0.0)](https://github.com/tumhara-username/parcel_go/releases/tag/v1.0.0)
 
 A few resources to get you started if this is your first Flutter project:
 

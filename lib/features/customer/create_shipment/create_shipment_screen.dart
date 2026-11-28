@@ -82,7 +82,7 @@ class CreateShipmentScreen extends ConsumerWidget {
                     iconColor: AppColors.green,
                     label: 'Pickup',
                     value: pickup?.address,
-                    hint: 'Choose pickup location',
+                    hint: 'Type an address or pick on the map',
                     onTap: () => _pick(context, ref, pickup: true),
                   ),
                   Row(
@@ -103,7 +103,7 @@ class CreateShipmentScreen extends ConsumerWidget {
                     iconColor: AppColors.danger,
                     label: 'Drop',
                     value: drop?.address,
-                    hint: 'Choose drop location',
+                    hint: 'Type an address or pick on the map',
                     onTap: () => _pick(context, ref, pickup: false),
                   ),
                 ],

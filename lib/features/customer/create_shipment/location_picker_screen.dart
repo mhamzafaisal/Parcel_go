@@ -7,9 +7,9 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../app/theme.dart';
-import '../../../core/widgets/themed_tile_layer.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/themed_tile_layer.dart';
 import '../../../data/models/place_result.dart';
 import '../../../data/services/geocoding_service.dart';
 import '../../../data/services/location_service.dart';
@@ -35,16 +35,19 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
 
   final _map = MapController();
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
 
   bool _mapReady = false;
   bool _pendingMove = false;
+  double _pendingZoom = 17;
   late LatLng _center;
   String? _address;
   bool _resolving = false;
   int _requestId = 0;
   Timer? _debounce;
 
-  List<PlaceResult> _results = [];
+  List<SearchHit> _hits = [];
+  int? _selectedHit;
   bool _searching = false;
   String? _searchMessage;
 
@@ -75,7 +78,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
     }
   }
 
-  void _goTo(LatLng point, {String? address}) {
+  void _goTo(LatLng point, {String? address, double zoom = 17}) {
     _debounce?.cancel();
     _requestId++;
     setState(() {
@@ -84,16 +87,17 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
       _resolving = false;
     });
     if (_mapReady) {
-      _map.move(point, 17);
+      _map.move(point, zoom);
     } else {
       _pendingMove = true;
+      _pendingZoom = zoom;
     }
     if (address == null) _resolve(point);
   }
 
   void _scheduleResolve() {
     _debounce?.cancel();
-    _debounce = Timer(Duration(milliseconds: 800), () {
+    _debounce = Timer(const Duration(milliseconds: 800), () {
       _resolve(_center);
     });
     if (!_resolving) setState(() => _resolving = true);
@@ -117,12 +121,14 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
     });
   }
 
+  /// Address likh kar Enter: map khud sab se achhe match par chala jata hai
   Future<void> _search() async {
     final q = _searchController.text.trim();
-    FocusScope.of(context).unfocus();
+    _searchFocus.unfocus();
     if (q.length < 3) {
       setState(() {
-        _results = [];
+        _hits = [];
+        _selectedHit = null;
         _searchMessage = 'Type at least 3 letters';
       });
       return;
@@ -132,24 +138,40 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
       _searchMessage = null;
     });
     try {
-      final found = await ref.read(geocodingServiceProvider).search(q);
+      final result = await ref
+          .read(geocodingServiceProvider)
+          .searchSmart(q, near: _center);
       if (!mounted) return;
-      setState(() {
-        _results = found;
-        _searchMessage = found.isEmpty
-            ? 'No places found. Try a nearby landmark or area name.'
-            : null;
-      });
+      if (result.hits.isEmpty) {
+        setState(() {
+          _hits = [];
+          _selectedHit = null;
+          _searchMessage =
+              'No places found. Try the area name or a nearby landmark.';
+        });
+      } else {
+        final best = result.hits.first;
+        setState(() {
+          _hits = result.hits;
+          _selectedHit = 0;
+          _searchMessage = result.approximate
+              ? 'Exact address not found. Showing the closest area.'
+              : null;
+        });
+        _goTo(best.place.latLng, address: best.place.address, zoom: best.zoom);
+      }
     } on GeocodingException catch (e) {
       if (!mounted) return;
       setState(() {
-        _results = [];
+        _hits = [];
+        _selectedHit = null;
         _searchMessage = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _results = [];
+        _hits = [];
+        _selectedHit = null;
         _searchMessage = 'Search failed. Please try again.';
       });
     } finally {
@@ -157,9 +179,18 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
     }
   }
 
-  void _selectResult(PlaceResult p) {
-    setState(() => _results = []);
-    _goTo(p.latLng, address: p.address);
+  void _selectHit(int i) {
+    final hit = _hits[i];
+    setState(() => _selectedHit = i);
+    _goTo(hit.place.latLng, address: hit.place.address, zoom: hit.zoom);
+  }
+
+  void _hideHits() {
+    setState(() {
+      _hits = [];
+      _selectedHit = null;
+      _searchMessage = null;
+    });
   }
 
   void _confirm() {
@@ -181,6 +212,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
   void dispose() {
     _debounce?.cancel();
     _searchController.dispose();
+    _searchFocus.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -205,12 +237,21 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                 _mapReady = true;
                 if (_pendingMove) {
                   _pendingMove = false;
-                  _map.move(_center, 17);
+                  _map.move(_center, _pendingZoom);
                 }
               },
               onPositionChanged: (camera, hasGesture) {
                 _center = camera.center;
-                if (hasGesture) _scheduleResolve();
+                if (hasGesture) {
+                  _scheduleResolve();
+                  // Map hilao to purane natayej ki list chhup jaye
+                  if (_hits.isNotEmpty) {
+                    setState(() {
+                      _hits = [];
+                      _selectedHit = null;
+                    });
+                  }
+                }
               },
             ),
             children: [
@@ -218,7 +259,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.hamza.parcelgo.parcel_go',
               ),
-              RichAttributionWidget(
+              const RichAttributionWidget(
                 attributions: [
                   TextSourceAttribution('\u00a9 OpenStreetMap contributors'),
                 ],
@@ -260,13 +301,15 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                   ),
                   child: TextField(
                     controller: _searchController,
+                    focusNode: _searchFocus,
+                    autofocus: widget.args.initial == null,
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _search(),
                     decoration: InputDecoration(
-                      hintText: 'Search area or landmark',
+                      hintText: 'Type an address and press Enter',
                       prefixIcon: Icon(Icons.search, color: context.muted),
                       suffixIcon: _searching
-                          ? Padding(
+                          ? const Padding(
                               padding: EdgeInsets.all(14),
                               child: SizedBox(
                                 height: 20,
@@ -277,8 +320,9 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                               ),
                             )
                           : IconButton(
+                              tooltip: 'Search',
                               onPressed: _search,
-                              icon: Icon(
+                              icon: const Icon(
                                 Icons.arrow_forward,
                                 color: AppColors.green,
                               ),
@@ -287,20 +331,20 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                   ),
                 ),
                 if (saved.isNotEmpty &&
-                    _results.isEmpty &&
+                    _hits.isEmpty &&
                     _searchMessage == null) ...[
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   SizedBox(
                     height: 40,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: saved.length,
-                      separatorBuilder: (_, _) => SizedBox(width: 8),
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, i) {
                         final a = saved[i];
                         return ActionChip(
                           backgroundColor: context.surface,
-                          avatar: Icon(
+                          avatar: const Icon(
                             Icons.bookmark_outline,
                             size: 18,
                             color: AppColors.green,
@@ -314,25 +358,28 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                   ),
                 ],
                 if (_searchMessage != null) ...[
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   AppCard(
-                    padding: EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
                         Icon(Icons.info_outline, color: context.muted),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Expanded(child: Text(_searchMessage!)),
                       ],
                     ),
                   ),
                 ],
-                if (_results.isNotEmpty) ...[
-                  SizedBox(height: 8),
+                if (_hits.length > 1) ...[
+                  const SizedBox(height: 8),
                   Container(
-                    constraints: BoxConstraints(maxHeight: 240),
+                    constraints: const BoxConstraints(maxHeight: 240),
                     decoration: BoxDecoration(
                       color: context.surface,
                       borderRadius: BorderRadius.circular(16),
+                      border: context.isDark
+                          ? Border.all(color: context.line)
+                          : null,
                       boxShadow: const [
                         BoxShadow(
                           color: AppColors.shadow,
@@ -343,27 +390,58 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        padding: EdgeInsets.zero,
-                        itemCount: _results.length,
-                        separatorBuilder: (_, _) =>
-                            Divider(height: 1, color: context.line),
-                        itemBuilder: (context, i) {
-                          final p = _results[i];
-                          return ListTile(
-                            leading: Icon(
-                              Icons.place_outlined,
-                              color: AppColors.green,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Other matches. Tap one if the first is wrong.',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Hide',
+                                  onPressed: _hideHits,
+                                  icon: Icon(Icons.close, color: context.muted),
+                                ),
+                              ],
                             ),
-                            title: Text(
-                              p.address,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                          ),
+                          Flexible(
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              padding: EdgeInsets.zero,
+                              itemCount: _hits.length,
+                              separatorBuilder: (_, _) =>
+                                  Divider(height: 1, color: context.line),
+                              itemBuilder: (context, i) {
+                                final p = _hits[i].place;
+                                final selected = _selectedHit == i;
+                                return ListTile(
+                                  dense: true,
+                                  leading: Icon(
+                                    selected
+                                        ? Icons.check_circle
+                                        : Icons.place_outlined,
+                                    color: AppColors.green,
+                                  ),
+                                  title: Text(
+                                    p.address,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onTap: () => _selectHit(i),
+                                );
+                              },
                             ),
-                            onTap: () => _selectResult(p),
-                          );
-                        },
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -376,7 +454,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
           Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 40),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -387,18 +465,21 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                       backgroundColor: context.surface,
                       foregroundColor: AppColors.green,
                       onPressed: () => _useMyLocation(),
-                      child: Icon(Icons.my_location),
+                      child: const Icon(Icons.my_location),
                     ),
                   ),
-                  SizedBox(height: 12),
+                  const SizedBox(height: 12),
                   AppCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.location_on, color: AppColors.green),
-                            SizedBox(width: 10),
+                            const Icon(
+                              Icons.location_on,
+                              color: AppColors.green,
+                            ),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 addressText,
@@ -409,7 +490,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                             ),
                           ],
                         ),
-                        SizedBox(height: 14),
+                        const SizedBox(height: 14),
                         PrimaryButton(
                           label: 'Confirm location',
                           onPressed: _confirm,

@@ -46,7 +46,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _finish() async {
     await OnboardingStorage.setSeen();
     if (!mounted) return;
-    context.go('/login');
+    context.go('/welcome');
   }
 
   void _next() {

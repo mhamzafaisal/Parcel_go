@@ -64,7 +64,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     setState(() => _loading = true);
     try {
       await _session.confirm(code).timeout(const Duration(seconds: 30));
-      // Aage ka (Home ya Role select) router khud tay karta hai.
+      // Aage ka (Home ya registration) router khud tay karta hai.
     } catch (e) {
       if (!mounted) return;
       _snack(AuthService.friendlyError(e));

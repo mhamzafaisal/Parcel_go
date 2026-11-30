@@ -8,7 +8,9 @@ final userRepositoryProvider = Provider<UserRepository>(
 );
 
 class UserRepository {
-  final _users = FirebaseFirestore.instance.collection('users');
+  final _db = FirebaseFirestore.instance;
+  CollectionReference<Map<String, dynamic>> get _users =>
+      _db.collection('users');
 
   Future<AppUser?> getUser(String uid) async {
     final doc = await _users.doc(uid).get();
@@ -19,8 +21,34 @@ class UserRepository {
   Stream<AppUser?> watchUser(String uid) {
     return _users
         .doc(uid)
-        .snapshots()
-        .map((doc) => doc.exists ? AppUser.fromMap(doc.data()!) : null);
+        .snapshots(includeMetadataChanges: true)
+        .map((doc) {
+          final data = doc.data();
+          // Wait for the server to accept a new profile before routing home.
+          if (doc.metadata.hasPendingWrites &&
+              data?['cnic'] != null &&
+              data?['createdAt'] == null) {
+            return null;
+          }
+          return data == null ? null : AppUser.fromMap(data);
+        });
+  }
+
+  /// Profile aur CNIC reservation ek hi batch mein create hote hain.
+  Future<void> registerUser(AppUser user) {
+    final cnic = user.cnic;
+    if (cnic == null || user.dob == null || user.city == null) {
+      throw ArgumentError(
+        'Registration requires a CNIC, date of birth and city',
+      );
+    }
+    final batch = _db.batch();
+    batch.set(_users.doc(user.uid), user.toCreateMap());
+    batch.set(_db.collection('cnics').doc(cnic), {
+      'uid': user.uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return batch.commit();
   }
 
   Future<void> setRiderStatus(
@@ -42,13 +70,9 @@ class UserRepository {
     return _users.doc(uid).update({'name': name});
   }
 
-  Future<void> createUser(AppUser user) {
-    return _users.doc(user.uid).set(user.toCreateMap());
-  }
-
   /// Login ke baad kahan jana hai
   static String homeRouteFor(AppUser? user) {
-    if (user == null) return '/role-select';
+    if (user == null) return '/register';
     return user.role == UserRole.rider ? '/rider-home' : '/home';
   }
 }

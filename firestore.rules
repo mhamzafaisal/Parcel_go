@@ -2,10 +2,39 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Registration adds an immutable UTC birth date, a 13-digit CNIC, and a
+    // city to the owner-only users/{uid} profile. Older profiles lack these.
+    // cnics/{cnic} stores the owning uid and creation time without client reads.
+
     // ===================== Helper functions =====================
 
     function signedIn() {
       return request.auth != null;
+    }
+
+    function validUserProfile(profile, uid) {
+      return profile.uid == uid
+        && profile.name is string
+        && profile.name.size() >= 2
+        && profile.name.size() <= 40
+        && profile.role in ['customer', 'rider']
+        && profile.isOnline is bool;
+    }
+
+    function validRegistrationDob(dob) {
+      let month = request.time.month();
+      let day = request.time.day();
+      // Eighteen years before a leap day, February ends on the 28th.
+      let latestDay = month == 2 && day == 29 ? 28 : day;
+      return dob is timestamp
+        && dob >= timestamp.date(1900, 1, 1)
+        && dob <= timestamp.date(request.time.year() - 18, month, latestDay);
+    }
+
+    function cnicReservedWithProfile(cnic, uid) {
+      let reservation = /databases/$(database)/documents/cnics/$(cnic);
+      // The reservation must be created for this uid in the same batch.
+      return !exists(reservation) && getAfter(reservation).data.uid == uid;
     }
 
     function isRider() {
@@ -130,26 +159,29 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(
-             ['uid', 'name', 'phone', 'role', 'isOnline', 'rating', 'createdAt'])
-        && request.resource.data.uid == uid
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2
-        && request.resource.data.name.size() <= 40
-        && request.resource.data.role in ['customer', 'rider']
+             ['uid', 'name', 'phone', 'role', 'isOnline', 'rating', 'createdAt',
+              'dob', 'cnic', 'city'])
+        && validUserProfile(request.resource.data, uid)
+        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.isOnline == false
         && request.resource.data.rating == 0
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && validRegistrationDob(request.resource.data.dob)
+        && request.resource.data.city is string
+        && request.resource.data.city.size() >= 2
+        && request.resource.data.city.size() <= 40
+        && request.resource.data.cnic is string
+        && request.resource.data.cnic.matches('^[0-9]{13}$')
+        && cnicReservedWithProfile(request.resource.data.cnic, uid);
 
       allow update: if signedIn()
         && request.auth.uid == uid
+        && validUserProfile(request.resource.data, uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == resource.data.role
         && request.resource.data.rating == resource.data.rating
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name', 'isOnline', 'location', 'locationAt', 'activeJobId'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2
-        && request.resource.data.name.size() <= 40
-        && request.resource.data.isOnline is bool
         && (request.resource.data.isOnline == resource.data.isOnline
             || resource.data.role == 'rider')
         && (!('location' in request.resource.data)
@@ -488,6 +520,21 @@ service cloud.firestore {
         && request.resource.data.read == true;
 
       allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Ek CNIC sirf ek account par. Koi ise padh nahi sakta; sirf banta hai.
+    // Wohi CNIC dobara dene par document pehle se maujood hota hai aur
+    // banana "update" ban jata hai, jo band hai. Isi se registration nakam hoti hai.
+    match /cnics/{cnicId} {
+      allow create: if signedIn()
+        && cnicId.matches('^[0-9]{13}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.cnic == cnicId;
+
+      allow read, update, delete: if false;
     }
 
     // Baaqi sab kuch band (default deny)

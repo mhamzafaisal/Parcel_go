@@ -35,7 +35,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       await Future.wait([Future.delayed(Duration(seconds: 2)), _loadSession()]);
       final seen = await OnboardingStorage.isSeen();
       if (!mounted) return;
-      // Asli manzil router khud tay karega (login, role select, customer ya rider)
+      // Asli manzil router khud tay karega (welcome, register, customer ya rider).
       context.go(seen ? '/home' : '/onboarding');
     } catch (_) {
       if (mounted) setState(() => _failed = true);

@@ -9,8 +9,9 @@ import '../features/auth/auth_providers.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/onboarding_screen.dart';
 import '../features/auth/otp_screen.dart';
-import '../features/auth/role_select_screen.dart';
+import '../features/auth/register_screen.dart';
 import '../features/auth/splash_screen.dart';
+import '../features/auth/welcome_screen.dart';
 import '../features/customer/history/history_screen.dart';
 import '../features/customer/home/home_screen.dart';
 import '../features/profile/profile_screen.dart';
@@ -41,8 +42,8 @@ class _RouterRefresh extends ChangeNotifier {
   }
 }
 
-const _publicRoutes = ['/splash', '/onboarding', '/login', '/otp'];
-const _authFlowRoutes = ['/login', '/otp', '/role-select'];
+const _publicRoutes = ['/splash', '/onboarding', '/welcome', '/login', '/otp'];
+const _authFlowRoutes = ['/welcome', '/login', '/otp', '/register'];
 
 const _customerOnlyRoutes = [
   '/home',
@@ -67,7 +68,7 @@ String? _redirect(Ref ref, String loc) {
   // 2. Logged out
   final firebaseUser = auth.value;
   if (firebaseUser == null) {
-    return _publicRoutes.contains(loc) ? null : '/login';
+    return _publicRoutes.contains(loc) ? null : '/welcome';
   }
 
   // 3. Splash aur onboarding apna kaam khud karte hain
@@ -84,10 +85,9 @@ String? _redirect(Ref ref, String loc) {
   // 6. Login hai magar profile nahi bani
   final profile = profileAsync.value;
   if (profile == null) {
-    return loc == '/role-select' ? null : '/role-select';
+    return loc == '/register' ? null : '/register';
   }
 
-  // 7. Role ke hisaab se
   // 7. Role ke hisaab se
   final home = UserRepository.homeRouteFor(profile);
   if (_authFlowRoutes.contains(loc)) return home;
@@ -128,8 +128,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
-        path: '/role-select',
-        builder: (context, state) => RoleSelectScreen(),
+        path: '/welcome',
+        builder: (context, state) => const WelcomeScreen(),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

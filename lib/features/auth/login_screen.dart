@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../core/utils/phone.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
 import '../../data/services/auth_service.dart';
+import 'auth_intent.dart';
 import 'otp_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -20,24 +22,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phoneController = TextEditingController();
   bool _loading = false;
 
-  String _digits(String? value) {
-    var digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-    if (digits.startsWith('0')) digits = digits.substring(1);
-    return digits;
-  }
-
   String? _validate(String? value) {
-    final digits = _digits(value);
-    if (digits.length != 10 || !digits.startsWith('3')) {
+    if (normalizePkPhone(value ?? '') == null) {
       return 'Enter a valid mobile number, e.g. 3001234567';
     }
     return null;
   }
 
   Future<void> _sendCode() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-    final phone = '+92${_digits(_phoneController.text)}';
+    final phone = normalizePkPhone(_phoneController.text)!;
     try {
       final session = await ref.read(authServiceProvider).sendOtp(phone);
       if (!mounted) return;
@@ -50,7 +45,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -64,40 +60,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final registering = ref.watch(authIntentProvider) == AuthIntent.register;
+
     return Scaffold(
+      appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: 40),
-                Container(
-                  height: 64,
-                  width: 64,
-                  decoration: BoxDecoration(
-                    color: AppColors.green,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Icon(
-                    Icons.local_shipping_rounded,
-                    color: AppColors.cream,
-                    size: 34,
-                  ),
-                ),
-                SizedBox(height: 28),
                 Text(
-                  'Welcome to ParcelGo',
+                  registering ? 'Create your account' : 'Welcome back',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 Text(
-                  'Enter your mobile number. We will send you a 6-digit code.',
+                  registering
+                      ? 'First, let us verify your mobile number. We will send you a 6-digit code.'
+                      : 'Enter your mobile number. We will send you a 6-digit code.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
-                SizedBox(height: 32),
+                const SizedBox(height: 32),
                 AppTextField(
                   label: 'Mobile number (+92)',
                   hint: '3001234567',
@@ -106,11 +92,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   keyboardType: TextInputType.phone,
                   validator: _validate,
                 ),
-                SizedBox(height: 24),
+                const SizedBox(height: 24),
                 PrimaryButton(
                   label: 'Send code',
                   isLoading: _loading,
                   onPressed: _sendCode,
+                ),
+                const SizedBox(height: 16),
+                Center(
+                  child: TextButton(
+                    onPressed: _loading
+                        ? null
+                        : () => ref
+                              .read(authIntentProvider.notifier)
+                              .set(
+                                registering
+                                    ? AuthIntent.login
+                                    : AuthIntent.register,
+                              ),
+                    child: Text(
+                      registering
+                          ? 'Already have an account? Log in'
+                          : 'New here? Create an account',
+                      style: const TextStyle(color: AppColors.green),
+                    ),
+                  ),
                 ),
               ],
             ),

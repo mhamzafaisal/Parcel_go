@@ -14,6 +14,7 @@ class AppTextField extends StatelessWidget {
   final int maxLines;
   final int? maxLength;
   final String? suffixText;
+  final Widget? suffix;
   final List<TextInputFormatter>? inputFormatters;
   final TextCapitalization textCapitalization;
 
@@ -29,6 +30,7 @@ class AppTextField extends StatelessWidget {
     this.maxLines = 1,
     this.maxLength,
     this.suffixText,
+    this.suffix,
     this.inputFormatters,
     this.textCapitalization = TextCapitalization.none,
   });
@@ -59,6 +61,7 @@ class AppTextField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hint,
             suffixText: suffixText,
+            suffixIcon: suffix,
             prefixIcon: icon == null ? null : Icon(icon, color: context.muted),
           ),
         ),

@@ -76,4 +76,27 @@ void main() {
     );
     expect(connectivityIsOnline(ConnectivityResult.none), isFalse);
   });
+
+  test('email login errors are friendly', () {
+    expect(
+      friendlyError(FirebaseAuthException(code: 'email-already-in-use')),
+      contains('already registered'),
+    );
+    expect(
+      friendlyError(FirebaseAuthException(code: 'invalid-credential')),
+      contains('email or password is wrong'),
+    );
+    expect(
+      friendlyError(FirebaseAuthException(code: 'wrong-password')),
+      contains('email or password is wrong'),
+    );
+    expect(
+      friendlyError(FirebaseAuthException(code: 'weak-password')),
+      contains('stronger password'),
+    );
+    expect(
+      friendlyError(FirebaseAuthException(code: 'invalid-email')),
+      contains('valid email'),
+    );
+  });
 }

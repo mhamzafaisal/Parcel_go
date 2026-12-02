@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../../app/theme.dart';
 import '../../core/utils/errors.dart';
+import '../../core/utils/phone.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_text_field.dart';
@@ -17,7 +18,6 @@ import '../../data/models/app_user.dart';
 import '../../data/models/saved_address.dart';
 import '../../data/repositories/user_repository.dart';
 import '../../data/services/auth_service.dart';
-import 'auth_intent.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -29,6 +29,7 @@ class RegisterScreen extends ConsumerStatefulWidget {
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _phone = TextEditingController();
   final _cnic = TextEditingController();
   final _city = TextEditingController();
   final _dobText = TextEditingController();
@@ -37,11 +38,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   DateTime? _dob;
   bool _accepted = false;
   bool _saving = false;
-  bool _changingNumber = false;
+  bool _loggingOut = false;
 
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
     _cnic.dispose();
     _city.dispose();
     _dobText.dispose();
@@ -85,8 +87,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     return null;
   }
 
+  String? _validatePhone(String? value) {
+    if (normalizePkPhone(value ?? '') == null) {
+      return 'Enter a valid mobile number, e.g. 03001234567';
+    }
+    return null;
+  }
+
   Future<void> _submit() async {
-    if (_saving || _changingNumber) return;
+    if (_saving || _loggingOut) return;
     if (!_formKey.currentState!.validate()) return;
     if (!_accepted) {
       _snack('Please accept the terms to continue');
@@ -94,7 +103,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
     final firebaseUser = ref.read(authServiceProvider).currentUser;
     if (firebaseUser == null) {
-      context.go('/welcome');
+      context.go('/login');
       return;
     }
 
@@ -102,7 +111,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final user = AppUser(
       uid: firebaseUser.uid,
       name: _name.text.trim(),
-      phone: firebaseUser.phoneNumber ?? '',
+      email: firebaseUser.email,
+      phone: normalizePkPhone(_phone.text)!,
       role: _role,
       dob: DateTime.utc(dob.year, dob.month, dob.day),
       cnic: normalizeCnic(_cnic.text),
@@ -123,7 +133,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (!mounted) return;
       if (e.code == 'permission-denied') {
         _snack(
-          'Could not create the account. This CNIC may already be registered with another number.',
+          'Could not create the account. This CNIC may already be registered with another email.',
         );
       } else {
         _snack(
@@ -137,28 +147,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  Future<void> _useDifferentNumber() async {
-    if (_saving || _changingNumber) return;
-    setState(() => _changingNumber = true);
+  Future<void> _logOut() async {
+    if (_saving || _loggingOut) return;
+    setState(() => _loggingOut = true);
     try {
       await ref.read(authServiceProvider).signOut();
-      if (mounted) context.go('/welcome');
+      if (mounted) context.go('/login');
     } catch (e) {
       if (mounted) _snack(friendlyError(e));
     } finally {
-      if (mounted) setState(() => _changingNumber = false);
+      if (mounted) setState(() => _loggingOut = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final intent = ref.watch(authIntentProvider);
-    final phone = ref.watch(authServiceProvider).currentUser?.phoneNumber ?? '';
+    final email = ref.watch(authServiceProvider).currentUser?.email ?? '';
 
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Create your account'),
+        title: const Text('Complete your profile'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -168,22 +177,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (intent == AuthIntent.login) ...[
-                  AppCard(
-                    child: Row(
-                      children: [
-                        Icon(Icons.info_outline, color: context.muted),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Text(
-                            'This number is not registered yet. Fill in the form to create your account.',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
                 AppCard(
                   child: Row(
                     children: [
@@ -194,21 +187,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Verified number',
+                              'Verified email',
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                             Text(
-                              phone,
+                              email,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ],
                         ),
                       ),
                       TextButton(
-                        onPressed: _saving || _changingNumber
-                            ? null
-                            : _useDifferentNumber,
-                        child: const Text('Change'),
+                        onPressed: _saving || _loggingOut ? null : _logOut,
+                        child: Text(
+                          'Log out',
+                          style: TextStyle(color: context.muted),
+                        ),
                       ),
                     ],
                   ),
@@ -245,6 +239,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   validator: validatePersonName,
                 ),
                 const SizedBox(height: 8),
+                AppTextField(
+                  label: 'Mobile number',
+                  hint: '03001234567',
+                  icon: Icons.phone_outlined,
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  validator: _validatePhone,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Used to contact you about deliveries. It is not verified by SMS.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 16),
                 Text(
                   'Date of birth',
                   style: TextStyle(
@@ -309,7 +317,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 PrimaryButton(
                   label: 'Create account',
                   isLoading: _saving,
-                  onPressed: _changingNumber ? null : _submit,
+                  onPressed: _loggingOut ? null : _submit,
                 ),
               ],
             ),

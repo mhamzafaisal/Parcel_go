@@ -51,4 +51,21 @@ void main() {
     expect(validateCity(null), isNotNull);
     expect(validateCity('x' * 41), isNotNull);
   });
+
+  test('email validation', () {
+    expect(validateEmail('hamza@example.com'), isNull);
+    expect(validateEmail('  hamza+rider@gmail.com '), isNull);
+    expect(validateEmail('hamza@example'), isNotNull);
+    expect(validateEmail('hamza example.com'), isNotNull);
+    expect(validateEmail(''), isNotNull);
+    expect(validateEmail(null), isNotNull);
+  });
+
+  test('password validation', () {
+    expect(validatePassword('abc12345'), isNull);
+    expect(validatePassword('short1'), isNotNull);
+    expect(validatePassword('onlyletters'), isNotNull);
+    expect(validatePassword('12345678'), isNotNull);
+    expect(validatePassword(null), isNotNull);
+  });
 }

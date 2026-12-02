@@ -3,12 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
-import '../../core/utils/phone.dart';
+import '../../core/utils/validators.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
 import '../../data/services/auth_service.dart';
-import 'auth_intent.dart';
-import 'otp_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -19,106 +17,150 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _phoneController = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _obscure = true;
   bool _loading = false;
 
-  String? _validate(String? value) {
-    if (normalizePkPhone(value ?? '') == null) {
-      return 'Enter a valid mobile number, e.g. 3001234567';
-    }
-    return null;
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
   }
 
-  Future<void> _sendCode() async {
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _login() async {
     if (_loading || !_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-    final phone = normalizePkPhone(_phoneController.text)!;
     try {
-      final session = await ref.read(authServiceProvider).sendOtp(phone);
-      if (!mounted) return;
-      // Android par code khud mil jaye to router sign-in ke baad sambhal lega.
-      if (ref.read(authServiceProvider).currentUser != null) return;
-      context.push(
-        '/otp',
-        extra: OtpArgs(phone: phone, session: session),
-      );
+      await ref
+          .read(authServiceProvider)
+          .signIn(_email.text, _password.text)
+          .timeout(const Duration(seconds: 20));
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e))));
+      if (mounted) _snack(AuthService.friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  @override
-  void dispose() {
-    _phoneController.dispose();
-    super.dispose();
+  Future<void> _forgotPassword() async {
+    if (validateEmail(_email.text) != null) {
+      _snack('Type your email above first, then tap "Forgot password?"');
+      return;
+    }
+    try {
+      await ref.read(authServiceProvider).sendPasswordReset(_email.text);
+      if (mounted) {
+        _snack(
+          'If this email has an account, a reset link was sent. Check your inbox and spam.',
+        );
+      }
+    } catch (e) {
+      if (mounted) _snack(AuthService.friendlyError(e));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final registering = ref.watch(authIntentProvider) == AuthIntent.register;
-
     return Scaffold(
-      appBar: AppBar(),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  registering ? 'Create your account' : 'Welcome back',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  registering
-                      ? 'First, let us verify your mobile number. We will send you a 6-digit code.'
-                      : 'Enter your mobile number. We will send you a 6-digit code.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 32),
-                AppTextField(
-                  label: 'Mobile number (+92)',
-                  hint: '3001234567',
-                  icon: Icons.phone_outlined,
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  validator: _validate,
-                ),
-                const SizedBox(height: 24),
-                PrimaryButton(
-                  label: 'Send code',
-                  isLoading: _loading,
-                  onPressed: _sendCode,
-                ),
-                const SizedBox(height: 16),
-                Center(
-                  child: TextButton(
-                    onPressed: _loading
-                        ? null
-                        : () => ref
-                              .read(authIntentProvider.notifier)
-                              .set(
-                                registering
-                                    ? AuthIntent.login
-                                    : AuthIntent.register,
-                              ),
-                    child: Text(
-                      registering
-                          ? 'Already have an account? Log in'
-                          : 'New here? Create an account',
-                      style: const TextStyle(color: AppColors.green),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 64,
+                      width: 64,
+                      decoration: BoxDecoration(
+                        color: AppColors.green,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const Icon(
+                        Icons.local_shipping_rounded,
+                        color: AppColors.cream,
+                        size: 34,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Welcome back',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Log in to send or deliver parcels.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 28),
+                    AppTextField(
+                      label: 'Email',
+                      hint: 'you@example.com',
+                      icon: Icons.mail_outline,
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      validator: validateEmail,
+                    ),
+                    const SizedBox(height: 16),
+                    AppTextField(
+                      label: 'Password',
+                      icon: Icons.lock_outline,
+                      controller: _password,
+                      obscureText: _obscure,
+                      suffix: IconButton(
+                        tooltip: _obscure ? 'Show password' : 'Hide password',
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                        icon: Icon(
+                          _obscure ? Icons.visibility : Icons.visibility_off,
+                          color: context.muted,
+                        ),
+                      ),
+                      validator: (v) => (v == null || v.isEmpty)
+                          ? 'Enter your password'
+                          : null,
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _forgotPassword,
+                        child: const Text(
+                          'Forgot password?',
+                          style: TextStyle(color: AppColors.green),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    PrimaryButton(
+                      label: 'Log in',
+                      isLoading: _loading,
+                      onPressed: _login,
+                    ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => context.push('/signup'),
+                        child: const Text(
+                          'New here? Create an account',
+                          style: TextStyle(color: AppColors.green),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

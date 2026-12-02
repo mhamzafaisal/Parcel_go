@@ -32,7 +32,7 @@ class RiderProfileScreen extends ConsumerWidget {
       // Internet na ho to bhi logout hone do
     }
     await auth.signOut();
-    if (context.mounted) context.go('/welcome');
+    if (context.mounted) context.go('/login');
   }
 
   @override

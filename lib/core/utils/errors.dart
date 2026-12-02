@@ -30,6 +30,20 @@ String friendlyError(Object e) {
         return 'Too many requests right now. Please try again in a moment.';
       case 'invalid-phone-number':
         return 'This phone number is not valid.';
+      case 'email-already-in-use':
+        return 'This email is already registered. Try logging in.';
+      case 'invalid-email':
+        return 'Enter a valid email address.';
+      case 'weak-password':
+        return 'Choose a stronger password (at least 8 characters).';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'The email or password is wrong.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
+      case 'requires-recent-login':
+        return 'Please log in again to do this.';
       case 'invalid-verification-code':
         return 'The code is wrong. Please check and try again.';
       case 'session-expired':

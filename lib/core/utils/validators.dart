@@ -1,5 +1,21 @@
 import 'package:flutter/services.dart';
 
+String? validateEmail(String? v) {
+  final t = (v ?? '').trim();
+  final ok = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(t);
+  return ok ? null : 'Enter a valid email address';
+}
+
+/// Kam az kam 8 harf, aur harf aur hindsay dono.
+String? validatePassword(String? v) {
+  final p = v ?? '';
+  if (p.length < 8) return 'Use at least 8 characters';
+  if (!RegExp(r'[A-Za-z]').hasMatch(p) || !RegExp(r'\d').hasMatch(p)) {
+    return 'Use both letters and numbers';
+  }
+  return null;
+}
+
 /// Sirf hindsay.
 String normalizeCnic(String input) => input.replaceAll(RegExp(r'\D'), '');
 

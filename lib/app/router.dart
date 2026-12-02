@@ -6,12 +6,13 @@ import '../core/widgets/main_shell.dart';
 import '../data/models/app_user.dart';
 import '../data/repositories/user_repository.dart';
 import '../features/auth/auth_providers.dart';
+import '../features/auth/email_verified_provider.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/onboarding_screen.dart';
-import '../features/auth/otp_screen.dart';
 import '../features/auth/register_screen.dart';
+import '../features/auth/signup_screen.dart';
 import '../features/auth/splash_screen.dart';
-import '../features/auth/welcome_screen.dart';
+import '../features/auth/verify_email_screen.dart';
 import '../features/customer/history/history_screen.dart';
 import '../features/customer/home/home_screen.dart';
 import '../features/profile/profile_screen.dart';
@@ -39,11 +40,12 @@ class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
     ref.listen(authStateProvider, (prev, next) => notifyListeners());
     ref.listen(appUserProvider, (prev, next) => notifyListeners());
+    ref.listen(emailVerifiedProvider, (prev, next) => notifyListeners());
   }
 }
 
-const _publicRoutes = ['/splash', '/onboarding', '/welcome', '/login', '/otp'];
-const _authFlowRoutes = ['/welcome', '/login', '/otp', '/register'];
+const _publicRoutes = ['/splash', '/onboarding', '/login', '/signup'];
+const _authFlowRoutes = ['/login', '/signup', '/verify-email', '/register'];
 
 const _customerOnlyRoutes = [
   '/home',
@@ -65,14 +67,19 @@ String? _redirect(Ref ref, String loc) {
   // 1. Firebase abhi check kar raha hai ke login hai ya nahi
   if (auth.isLoading) return atSplash ? null : '/splash';
 
-  // 2. Logged out
+  // 2. Logged out ya purana phone-only session
   final firebaseUser = auth.value;
-  if (firebaseUser == null) {
-    return _publicRoutes.contains(loc) ? null : '/welcome';
+  if (firebaseUser?.email == null) {
+    return _publicRoutes.contains(loc) ? null : '/login';
   }
 
   // 3. Splash aur onboarding apna kaam khud karte hain
   if (atSplash || loc == '/onboarding') return null;
+
+  // 3b. Login hai magar email abhi verify nahi hua
+  if (!ref.read(emailVerifiedProvider)) {
+    return loc == '/verify-email' ? null : '/verify-email';
+  }
 
   // 4. Profile load ho raha hai
   if (profileAsync.isLoading) {
@@ -118,18 +125,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/onboarding',
         builder: (context, state) => OnboardingScreen(),
       ),
-      GoRoute(path: '/login', builder: (context, state) => LoginScreen()),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
-        path: '/otp',
-        builder: (context, state) {
-          final args = state.extra;
-          if (args is! OtpArgs) return LoginScreen();
-          return OtpScreen(args: args);
-        },
+        path: '/signup',
+        builder: (context, state) => const SignUpScreen(),
       ),
       GoRoute(
-        path: '/welcome',
-        builder: (context, state) => const WelcomeScreen(),
+        path: '/verify-email',
+        builder: (context, state) => const VerifyEmailScreen(),
       ),
       GoRoute(
         path: '/register',

@@ -287,7 +287,7 @@ class ProfileScreen extends ConsumerWidget {
             icon: Icons.logout,
             onPressed: () async {
               await ref.read(authServiceProvider).signOut();
-              if (context.mounted) context.go('/welcome');
+              if (context.mounted) context.go('/login');
             },
           ),
         ],

@@ -6,7 +6,9 @@ import '../../core/utils/errors.dart' as errors;
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  AuthService({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseAuth _auth;
 
   User? get currentUser => _auth.currentUser;
 
@@ -27,7 +29,9 @@ class AuthService {
   }
 
   Future<void> resendVerification() async {
-    await _auth.currentUser?.sendEmailVerification();
+    final user = _auth.currentUser;
+    if (user == null) throw FirebaseAuthException(code: 'unauthenticated');
+    await user.sendEmailVerification();
   }
 
   Future<void> sendPasswordReset(String email) {
@@ -39,27 +43,14 @@ class AuthService {
     final user = _auth.currentUser;
     if (user == null) return false;
     await user.reload();
-    await _auth.currentUser?.getIdToken(true);
-    return _auth.currentUser?.emailVerified ?? false;
-  }
-
-  /// Galat email se sign up kiya ho to account discard karke dobara shuru karo.
-  Future<void> discardUnverifiedAccount() async {
-    try {
-      final user = _auth.currentUser;
-      if (user != null && user.email != null && !user.emailVerified) {
-        await user.reload();
-        final reloadedUser = _auth.currentUser;
-        if (reloadedUser != null &&
-            reloadedUser.uid == user.uid &&
-            !reloadedUser.emailVerified) {
-          await reloadedUser.delete();
-        }
-      }
-    } catch (_) {
-      // Delete na ho sake to sign out karo.
+    final refreshed = _auth.currentUser;
+    if (refreshed == null ||
+        refreshed.uid != user.uid ||
+        !refreshed.emailVerified) {
+      return false;
     }
-    await _auth.signOut();
+    await refreshed.getIdToken(true);
+    return true;
   }
 
   Future<void> signOut() => _auth.signOut();

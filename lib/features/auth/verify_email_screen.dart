@@ -21,7 +21,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   int _cooldown = 0;
   bool _checking = false;
   bool _resending = false;
-  bool _discarding = false;
+  bool _signingOut = false;
 
   @override
   void initState() {
@@ -46,12 +46,12 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   }
 
   Future<void> _check({bool silent = false}) async {
-    if (_checking || _discarding) return;
+    if (_checking || _signingOut) return;
     setState(() => _checking = true);
     try {
       final ok = await ref.read(emailVerifiedProvider.notifier).refresh();
       if (!ok && !silent && mounted) {
-        _snack('Not verified yet. Open the link in the email first.');
+        _snack('Open the verification link in your email, then try again.');
       }
     } catch (e) {
       if (!silent && mounted) _snack(AuthService.friendlyError(e));
@@ -61,7 +61,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   }
 
   Future<void> _resend() async {
-    if (_resending || _discarding || _cooldown > 0) return;
+    if (_resending || _signingOut || _cooldown > 0) return;
     setState(() => _resending = true);
     try {
       await ref.read(authServiceProvider).resendVerification();
@@ -79,22 +79,22 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     }
   }
 
-  Future<void> _useDifferentEmail() async {
-    if (_resending || _discarding) return;
-    setState(() => _discarding = true);
+  Future<void> _signOut() async {
+    if (_resending || _signingOut) return;
+    setState(() => _signingOut = true);
     try {
-      await ref.read(authServiceProvider).discardUnverifiedAccount();
+      await ref.read(authServiceProvider).signOut();
     } catch (e) {
       if (mounted) _snack(AuthService.friendlyError(e));
     } finally {
-      if (mounted) setState(() => _discarding = false);
+      if (mounted) setState(() => _signingOut = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final email = ref.watch(authServiceProvider).currentUser?.email ?? '';
-    final canResend = !_discarding && !_resending && _cooldown == 0;
+    final canResend = !_signingOut && !_resending && _cooldown == 0;
 
     return Scaffold(
       body: SafeArea(
@@ -127,13 +127,13 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'We sent a verification link to',
+                    'Check your inbox at',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   Text(email, style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 8),
                   Text(
-                    'Open the link, then come back here. Check your spam folder if you do not see it.',
+                    'Open the verification link, then return here. If you can’t find the email, check your spam folder or resend it.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 28),
@@ -141,7 +141,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                     label: 'I have verified',
                     icon: Icons.check_circle_outline,
                     isLoading: _checking,
-                    onPressed: _discarding ? null : _check,
+                    onPressed: _signingOut ? null : _check,
                   ),
                   const SizedBox(height: 12),
                   Center(
@@ -159,11 +159,9 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   ),
                   Center(
                     child: TextButton(
-                      onPressed: _resending || _discarding
-                          ? null
-                          : _useDifferentEmail,
+                      onPressed: _resending || _signingOut ? null : _signOut,
                       child: Text(
-                        'Use a different email',
+                        'Back to login',
                         style: TextStyle(color: context.muted),
                       ),
                     ),

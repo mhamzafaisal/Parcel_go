@@ -74,7 +74,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'We will send a verification link to your email. You will fill in your details after verifying it.',
+                      'We’ll email you a link to verify your address.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 28),
@@ -122,7 +122,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                     const SizedBox(height: 16),
                     Center(
                       child: TextButton(
-                        onPressed: () => context.go('/login'),
+                        onPressed: _loading ? null : () => context.go('/login'),
                         child: const Text(
                           'Already have an account? Log in',
                           style: TextStyle(color: AppColors.green),

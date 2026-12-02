@@ -33,6 +33,11 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Cloud Functions
+/functions/node_modules/
+/functions/.env*
+/functions/.secret.local
+
 # Symbolication related
 app.*.symbols
 

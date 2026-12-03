@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/account_section.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/appearance_tile.dart';
 import '../../core/widgets/primary_button.dart';
@@ -275,7 +276,11 @@ class ProfileScreen extends ConsumerWidget {
           ),
           SizedBox(height: 10),
           const AppearanceTile(),
+          const SizedBox(height: 24),
+          Text('Account', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 10),
+          const AccountSection(),
+          const SizedBox(height: 24),
           const _SettingsTile(
             icon: Icons.info_outline,
             title: 'About ParcelGo',

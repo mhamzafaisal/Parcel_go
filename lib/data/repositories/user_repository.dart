@@ -19,19 +19,16 @@ class UserRepository {
   }
 
   Stream<AppUser?> watchUser(String uid) {
-    return _users
-        .doc(uid)
-        .snapshots(includeMetadataChanges: true)
-        .map((doc) {
-          final data = doc.data();
-          // Wait for the server to accept a new profile before routing home.
-          if (doc.metadata.hasPendingWrites &&
-              data?['cnic'] != null &&
-              data?['createdAt'] == null) {
-            return null;
-          }
-          return data == null ? null : AppUser.fromMap(data);
-        });
+    return _users.doc(uid).snapshots(includeMetadataChanges: true).map((doc) {
+      final data = doc.data();
+      // Wait for the server to accept a new profile before routing home.
+      if (doc.metadata.hasPendingWrites &&
+          data?['cnic'] != null &&
+          data?['createdAt'] == null) {
+        return null;
+      }
+      return data == null ? null : AppUser.fromMap(data);
+    });
   }
 
   /// Profile aur CNIC reservation ek hi batch mein create hote hain.
@@ -68,6 +65,16 @@ class UserRepository {
 
   Future<void> updateName(String uid, String name) {
     return _users.doc(uid).update({'name': name});
+  }
+
+  /// Updates the editable contact and profile details.
+  Future<void> updateDetails(
+    String uid, {
+    required String name,
+    required String phone,
+    required String city,
+  }) {
+    return _users.doc(uid).update({'name': name, 'phone': phone, 'city': city});
   }
 
   /// Login ke baad kahan jana hai

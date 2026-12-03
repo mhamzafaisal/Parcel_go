@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/widgets/main_shell.dart';
 import '../data/models/app_user.dart';
 import '../data/repositories/user_repository.dart';
+import '../features/auth/account_deletion_provider.dart';
 import '../features/auth/auth_providers.dart';
 import '../features/auth/email_verified_provider.dart';
 import '../features/auth/login_screen.dart';
@@ -15,6 +16,9 @@ import '../features/auth/splash_screen.dart';
 import '../features/auth/verify_email_screen.dart';
 import '../features/customer/history/history_screen.dart';
 import '../features/customer/home/home_screen.dart';
+import '../features/profile/change_password_screen.dart';
+import '../features/profile/delete_account_screen.dart';
+import '../features/profile/edit_profile_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/rider/home/rider_home_screen.dart';
 import '../features/customer/create_shipment/current_location_screen.dart';
@@ -41,6 +45,11 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(authStateProvider, (prev, next) => notifyListeners());
     ref.listen(appUserProvider, (prev, next) => notifyListeners());
     ref.listen(emailVerifiedProvider, (prev, next) => notifyListeners());
+    ref.listen(deletionInProgressProvider, (prev, next) => notifyListeners());
+    ref.listen(
+      pendingAccountDeletionProvider,
+      (prev, next) => notifyListeners(),
+    );
   }
 }
 
@@ -69,9 +78,12 @@ String? _redirect(Ref ref, String loc) {
 
   // 2. Logged out ya purana phone-only session
   final firebaseUser = auth.value;
-  if (firebaseUser?.email == null) {
+  if (firebaseUser == null || firebaseUser.email == null) {
     return _publicRoutes.contains(loc) ? null : '/login';
   }
+
+  // Keep the deletion screen open while Firestore and Auth finish in order.
+  if (ref.read(deletionInProgressProvider)) return null;
 
   // 3. Splash aur onboarding apna kaam khud karte hain
   if (atSplash || loc == '/onboarding') return null;
@@ -92,6 +104,11 @@ String? _redirect(Ref ref, String loc) {
   // 6. Login hai magar profile nahi bani
   final profile = profileAsync.value;
   if (profile == null) {
+    final pendingDeletion = ref.read(pendingAccountDeletionProvider);
+    if (pendingDeletion.value == firebaseUser.uid) {
+      return loc == '/delete-account' ? null : '/delete-account';
+    }
+    if (pendingDeletion.isLoading) return '/splash';
     return loc == '/register' ? null : '/register';
   }
 
@@ -200,6 +217,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/notifications',
         builder: (context, state) => NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/edit-profile',
+        builder: (context, state) => const EditProfileScreen(),
+      ),
+      GoRoute(
+        path: '/change-password',
+        builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: '/delete-account',
+        builder: (context, state) => const DeleteAccountScreen(),
       ),
       GoRoute(
         path: '/create-shipment',

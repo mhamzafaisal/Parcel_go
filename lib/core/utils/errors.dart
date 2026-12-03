@@ -72,3 +72,12 @@ bool isNetworkError(Object e) {
 /// Internet ka masla ho to wahi batao, warna kaam ka apna [fallback] paigham.
 String actionError(Object e, String fallback) =>
     isNetworkError(e) ? friendlyError(e) : fallback;
+
+/// A password prompt can identify the password as the invalid credential.
+String passwordError(Object e) {
+  if (e is FirebaseException &&
+      (e.code == 'wrong-password' || e.code == 'invalid-credential')) {
+    return 'The password is wrong.';
+  }
+  return friendlyError(e);
+}

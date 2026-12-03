@@ -53,6 +53,38 @@ class AuthService {
     return true;
   }
 
+  /// Confirms a recent login for sensitive account changes.
+  Future<void> reauthenticate(String password) =>
+      _reauthenticate(_auth.currentUser, password);
+
+  Future<void> _reauthenticate(User? user, String password) async {
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw FirebaseAuthException(code: 'requires-recent-login');
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    );
+  }
+
+  Future<void> changePassword(String current, String next) async {
+    final user = _auth.currentUser;
+    await _reauthenticate(user, current);
+    if (user == null || _auth.currentUser?.uid != user.uid) {
+      throw FirebaseAuthException(code: 'unauthenticated');
+    }
+    await user.updatePassword(next);
+  }
+
+  /// Removes the Firebase Auth user after the account data has been removed.
+  Future<void> deleteAuthUser({String? expectedUid}) async {
+    final user = _auth.currentUser;
+    if (expectedUid != null && user?.uid != expectedUid) {
+      throw FirebaseAuthException(code: 'unauthenticated');
+    }
+    await user?.delete();
+  }
+
   Future<void> signOut() => _auth.signOut();
 
   static String friendlyError(Object e) => errors.friendlyError(e);

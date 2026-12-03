@@ -71,3 +71,10 @@ class CnicInputFormatter extends TextInputFormatter {
     );
   }
 }
+
+/// Keeps only the final digit visible in a 13-digit CNIC.
+String maskCnic(String cnic) {
+  final digits = normalizeCnic(cnic);
+  if (digits.length != 13) return '-';
+  return '*****-*******-${digits[12]}';
+}

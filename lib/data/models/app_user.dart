@@ -16,6 +16,7 @@ class AppUser {
   final LatLng? location;
   final DateTime? locationAt;
   final String? activeJobId;
+  final bool deleting;
 
   /// Purane accounts mein ye teen nahi hote.
   final DateTime? dob;
@@ -36,6 +37,7 @@ class AppUser {
     this.dob,
     this.cnic,
     this.city,
+    this.deleting = false,
   });
 
   int? get age => dob == null ? null : ageOn(dob!, DateTime.now());
@@ -78,6 +80,7 @@ class AppUser {
       dob: dob is Timestamp ? dob.toDate().toUtc() : null,
       cnic: map['cnic'] as String?,
       city: map['city'] as String?,
+      deleting: map['deleting'] as bool? ?? false,
     );
   }
 }

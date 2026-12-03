@@ -45,6 +45,7 @@ dependencies:
   latlong2: ^0.10.1
   geolocator: ^14.1.2
   http: ^1.6.0
+  image: ^4.13.1
   image_picker: ^1.2.4
   url_launcher: ^6.3.3
   connectivity_plus: ^7.3.1

@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../core/widgets/main_shell.dart';
 import '../data/models/app_user.dart';
+import '../data/models/rider_application.dart';
 import '../data/repositories/user_repository.dart';
+import '../features/admin/admin_riders_screen.dart';
 import '../features/auth/account_deletion_provider.dart';
 import '../features/auth/auth_providers.dart';
 import '../features/auth/email_verified_provider.dart';
@@ -31,6 +33,8 @@ import '../features/customer/create_shipment/payment_screen.dart';
 import '../core/widgets/rider_shell.dart';
 import '../features/rider/earnings/rider_earnings_screen.dart';
 import '../features/rider/profile/rider_profile_screen.dart';
+import '../features/rider/verification/rider_documents_screen.dart';
+import '../features/rider/verification/rider_verification_providers.dart';
 import '../data/services/job_matching.dart';
 import '../features/rider/jobs/job_request_screen.dart';
 import '../features/rider/delivery/delivery_screen.dart';
@@ -45,6 +49,7 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(authStateProvider, (prev, next) => notifyListeners());
     ref.listen(appUserProvider, (prev, next) => notifyListeners());
     ref.listen(emailVerifiedProvider, (prev, next) => notifyListeners());
+    ref.listen(adminAccessProvider, (prev, next) => notifyListeners());
     ref.listen(deletionInProgressProvider, (prev, next) => notifyListeners());
     ref.listen(
       pendingAccountDeletionProvider,
@@ -85,13 +90,19 @@ String? _redirect(Ref ref, String loc) {
   // Keep the deletion screen open while Firestore and Auth finish in order.
   if (ref.read(deletionInProgressProvider)) return null;
 
-  // 3. Splash aur onboarding apna kaam khud karte hain
-  if (atSplash || loc == '/onboarding') return null;
-
   // 3b. Login hai magar email abhi verify nahi hua
   if (!ref.read(emailVerifiedProvider)) {
-    return loc == '/verify-email' ? null : '/verify-email';
+    return atSplash || loc == '/verify-email' || loc == '/onboarding'
+        ? null
+        : '/verify-email';
   }
+
+  final adminAccess = ref.read(adminAccessProvider);
+  if (adminAccess.asData?.value == true) {
+    return loc.startsWith('/admin/') ? null : '/admin/riders';
+  }
+  if (atSplash || loc == '/onboarding') return null;
+  if (adminAccess.isLoading && profileAsync.value == null) return '/splash';
 
   // 4. Profile load ho raha hai
   if (profileAsync.isLoading) {
@@ -99,7 +110,9 @@ String? _redirect(Ref ref, String loc) {
   }
 
   // 5. Profile load nahi ho saka (network wagera): abhi kuch nahi karte
-  if (profileAsync.hasError) return null;
+  if (profileAsync.hasError) {
+    return loc.startsWith('/admin/') ? '/splash' : null;
+  }
 
   // 6. Login hai magar profile nahi bani
   final profile = profileAsync.value;
@@ -114,6 +127,10 @@ String? _redirect(Ref ref, String loc) {
 
   // 7. Role ke hisaab se
   final home = UserRepository.homeRouteFor(profile);
+  if (loc == '/register' && profile.role == UserRole.rider) {
+    return '/rider-documents';
+  }
+  if (loc.startsWith('/admin/')) return home;
   if (_authFlowRoutes.contains(loc)) return home;
 
   if (profile.role == UserRole.customer && loc.startsWith('/rider')) {
@@ -154,6 +171,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/rider-documents',
+        builder: (context, state) => const RiderDocumentsScreen(),
+      ),
+      GoRoute(
+        path: '/admin/riders',
+        builder: (context, state) => const AdminRidersScreen(),
+        routes: [
+          GoRoute(
+            path: 'review',
+            redirect: (context, state) =>
+                state.extra is RiderApplication ? null : '/admin/riders',
+            builder: (context, state) => AdminRiderReviewScreen(
+              application: state.extra as RiderApplication,
+            ),
+          ),
+        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

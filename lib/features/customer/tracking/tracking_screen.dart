@@ -19,6 +19,7 @@ import '../../../data/models/shipment_timeline.dart';
 import '../../../data/repositories/live_location_repository.dart';
 import '../../../data/services/pricing_service.dart';
 import '../../../data/services/tracking_policy.dart';
+import 'assigned_rider_card.dart';
 import 'tracking_providers.dart';
 import 'rating_providers.dart';
 
@@ -299,6 +300,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 now: now,
               ),
               SizedBox(height: 14),
+              if (s.riderId case final riderId?)
+                AssignedRiderCard(riderId: riderId),
               if (s.status == ShipmentStatus.delivered &&
                   s.riderId != null) ...[
                 _ratingCard(

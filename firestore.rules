@@ -6,6 +6,10 @@ service cloud.firestore {
     // 13-digit CNIC, and city on the owner-only users/{uid} profile.
     // The optional deleting flag stays true until the profile is removed.
     // cnics/{cnic} stores the owning uid and creation time without client reads.
+    // admins/{uid} is a console-managed active flag. riderApplications/{uid}
+    // holds vehicle and review metadata, and riderDocuments/{uid} holds the five
+    // private photos for that submission. riderPublicProfiles/{uid} holds the
+    // approved display name and portrait only. Ratings remain in riderStats.
 
     // ===================== Helper functions =====================
 
@@ -13,6 +17,112 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function verifiedEmail() {
+      return signedIn() && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function isAdmin() {
+      let path = /databases/$(database)/documents/admins/$(request.auth.uid);
+      return verifiedEmail() && exists(path) && get(path).data.active == true;
+    }
+
+    function riderApplicationPath(uid) {
+      return /databases/$(database)/documents/riderApplications/$(uid);
+    }
+
+    function riderDocumentsPath(uid) {
+      return /databases/$(database)/documents/riderDocuments/$(uid);
+    }
+
+    function riderPublicProfilePath(uid) {
+      return /databases/$(database)/documents/riderPublicProfiles/$(uid);
+    }
+
+    function riderApproved(uid) {
+      let path = riderApplicationPath(uid);
+      return exists(path) && get(path).data.status == 'approved';
+    }
+
+    function riderCanSubmit(uid) {
+      let profile = getAfter(/databases/$(database)/documents/users/$(uid)).data;
+      return verifiedEmail() && request.auth.uid == uid
+        && profile.role == 'rider'
+        && profile.get('deleting', false) == false;
+    }
+
+    function canStartRiderSubmission(uid) {
+      let application = riderApplicationPath(uid);
+      return !exists(application) || get(application).data.status == 'rejected';
+    }
+
+    function validRiderSubmission(uid, application) {
+      let profile = get(/databases/$(database)/documents/users/$(uid)).data;
+      return application.keys().hasOnly([
+          'name', 'vehicleType', 'vehicleModel', 'registrationNumber',
+          'status', 'submittedAt'])
+        && application.name == profile.name
+        && application.vehicleType in ['Motorcycle', 'Car', 'Van']
+        && application.vehicleModel is string
+        && application.vehicleModel.size() >= 2
+        && application.vehicleModel.size() <= 60
+        && application.registrationNumber is string
+        && application.registrationNumber.matches('^[A-Z0-9][A-Z0-9 -]{0,18}[A-Z0-9]$')
+        && application.status == 'pending'
+        && application.submittedAt == request.time
+        && getAfter(riderDocumentsPath(uid)).data.submittedAt == request.time;
+    }
+
+    function validPhoto(photo, maxBytes) {
+      return photo is bytes && photo.size() > 0 && photo.size() <= maxBytes;
+    }
+
+    function validRiderDocuments(uid, documents) {
+      let application = getAfter(riderApplicationPath(uid)).data;
+      return documents.keys().hasOnly([
+          'cnicFront', 'cnicBack', 'portrait', 'policeCertificate',
+          'drivingLicence', 'submittedAt'])
+        && documents.submittedAt == request.time
+        && application.submittedAt == request.time
+        && application.status == 'pending'
+        && validPhoto(documents.cnicFront, 194560)
+        && validPhoto(documents.cnicBack, 194560)
+        && validPhoto(documents.portrait, 98304)
+        && validPhoto(documents.policeCertificate, 194560)
+        && validPhoto(documents.drivingLicence, 194560);
+    }
+
+    function validRiderReview(uid, application) {
+      return resource.data.status == 'pending'
+        && changedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy', 'rejectionReason'])
+        && application.reviewedAt == request.time
+        && application.reviewedBy == request.auth.uid
+        && application.rejectionReason is string
+        && profileAcceptsNewData(uid)
+        && ((application.status == 'approved'
+              && application.rejectionReason == ''
+              && existsAfter(riderPublicProfilePath(uid)))
+            || (application.status == 'rejected'
+              && application.rejectionReason.size() <= 300
+              && application.rejectionReason.matches('(?s).*\\S.*')
+              && !existsAfter(riderPublicProfilePath(uid))));
+    }
+
+    function validRiderPublicProfile(uid, profile) {
+      let application = getAfter(riderApplicationPath(uid)).data;
+      let documents = get(riderDocumentsPath(uid)).data;
+      return profile.keys().hasOnly(['name', 'photo'])
+        && get(riderApplicationPath(uid)).data.status == 'pending'
+        && application.status == 'approved'
+        && application.reviewedAt == request.time
+        && profile.name == application.name
+        && validPhoto(profile.photo, 98304)
+        && profile.photo == documents.portrait
+        && documents.submittedAt == application.submittedAt;
+    }
+
+    function canDeleteRiderData(uid) {
+      return signedIn() && request.auth.uid == uid && isDeleting();
+    }
 
     function validUserProfile(profile, uid) {
       return profile.uid == uid
@@ -70,7 +180,8 @@ service cloud.firestore {
       return u.role == 'rider'
         && u.isOnline == true
         && u.get('deleting', false) == false
-        && u.get('activeJobId', null) == null;
+        && u.get('activeJobId', null) == null
+        && riderApproved(request.auth.uid);
     }
 
     // Maujooda shipment ka customer
@@ -241,6 +352,11 @@ service cloud.firestore {
                 && request.resource.data.get('activeJobId', null) == null))
         && (request.resource.data.isOnline == resource.data.isOnline
             || resource.data.role == 'rider')
+        && (!request.resource.data.isOnline
+            || riderApproved(uid)
+            || (resource.data.isOnline
+                && (resource.data.get('activeJobId', null) is string
+                    || !changedKeys().hasAny(['location', 'locationAt', 'activeJobId']))))
         && (!('location' in request.resource.data)
             || (request.resource.data.location.lat is number
                 && request.resource.data.location.lng is number))
@@ -249,6 +365,7 @@ service cloud.firestore {
             || (resource.data.get('activeJobId', null) == null
                 && request.resource.data.get('deleting', false) == false
                 && request.resource.data.get('activeJobId', null) is string
+                && riderApproved(uid)
                 && jobTakenBy(request.resource.data.activeJobId, uid))
             // Delivery mukammal: job se khali
             || (resource.data.get('activeJobId', null) is string
@@ -259,7 +376,11 @@ service cloud.firestore {
         && request.auth.uid == uid
         && resource.data.get('deleting', false) == true
         && resource.data.get('activeJobId', null) == null
-        && cnicReleased(resource.data);
+        && cnicReleased(resource.data)
+        && (resource.data.role != 'rider'
+            || (!existsAfter(riderApplicationPath(uid))
+                && !existsAfter(riderDocumentsPath(uid))
+                && !existsAfter(riderPublicProfilePath(uid))));
 
       // Customer ke saved addresses
       match /addresses/{addressId} {
@@ -287,6 +408,36 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if signedIn() && request.auth.uid == uid;
       }
+    }
+
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /riderApplications/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin() && resource.data.status == 'pending';
+
+      allow create, update: if riderCanSubmit(uid)
+        && canStartRiderSubmission(uid)
+        && validRiderSubmission(uid, request.resource.data);
+      allow update: if isAdmin() && validRiderReview(uid, request.resource.data);
+      allow delete: if canDeleteRiderData(uid);
+    }
+
+    match /riderDocuments/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid
+          || (isAdmin() && get(riderApplicationPath(uid)).data.status == 'pending'));
+      allow create, update: if riderCanSubmit(uid)
+        && canStartRiderSubmission(uid)
+        && validRiderDocuments(uid, request.resource.data);
+      allow delete: if canDeleteRiderData(uid);
+    }
+
+    match /riderPublicProfiles/{uid} {
+      allow get: if verifiedEmail();
+      allow create: if isAdmin() && validRiderPublicProfile(uid, request.resource.data);
+      allow delete: if canDeleteRiderData(uid);
     }
 
     // ===================== shipments =====================
@@ -335,6 +486,7 @@ service cloud.firestore {
       allow update: if signedIn()
         && resource.data.riderId == null
         && resource.data.status == 'created'
+        && riderApproved(request.auth.uid)
         && profileAcceptsNewData(resource.data.customerId)
         && request.resource.data.status == 'assigned'
         && request.resource.data.riderId == request.auth.uid
@@ -476,7 +628,7 @@ service cloud.firestore {
 
     match /jobs/{jobId} {
       allow read: if signedIn() && (
-        (resource.data.status == 'open' && isRider())
+        (resource.data.status == 'open' && isRider() && riderApproved(request.auth.uid))
         || resource.data.customerId == request.auth.uid
         || resource.data.riderId == request.auth.uid);
 

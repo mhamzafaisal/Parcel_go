@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../data/models/app_user.dart';
 import '../../../data/models/job.dart';
 import '../../../data/models/shipment.dart';
@@ -6,6 +7,7 @@ import '../../../data/repositories/job_repository.dart';
 import '../../../data/repositories/shipment_repository.dart';
 import '../../../data/services/job_matching.dart';
 import '../../auth/auth_providers.dart';
+import '../verification/rider_verification_providers.dart';
 
 /// Wo jobs jo rider ne reject kiye (ya jin ka time khatam ho gaya).
 /// Sirf app ki memory mein: refresh par wapas aa jate hain.
@@ -18,13 +20,19 @@ class DismissedJobsNotifier extends Notifier<Set<String>> {
 
 final dismissedJobsProvider =
     NotifierProvider<DismissedJobsNotifier, Set<String>>(
-        DismissedJobsNotifier.new);
+      DismissedJobsNotifier.new,
+    );
 
 /// Jobs tabhi sunte hain jab rider online ho
 final openJobsProvider = StreamProvider<List<Job>>((ref) {
-  final riderOnline = ref.watch(appUserProvider.select((a) =>
-      a.value?.role == UserRole.rider && (a.value?.isOnline ?? false)));
-  if (!riderOnline) return Stream.value(const <Job>[]);
+  final riderOnline = ref.watch(
+    appUserProvider.select(
+      (a) => a.value?.role == UserRole.rider && (a.value?.isOnline ?? false),
+    ),
+  );
+  if (!riderOnline || !ref.watch(riderApprovedProvider)) {
+    return Stream.value(const <Job>[]);
+  }
   return ref.watch(jobRepositoryProvider).watchOpenJobs();
 });
 

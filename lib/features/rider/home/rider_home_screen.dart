@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/utils/format.dart';
+import '../../../core/utils/errors.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/services/auth_service.dart';
@@ -14,7 +16,9 @@ import 'rider_providers.dart';
 import 'nearby_jobs_section.dart';
 import 'active_job_card.dart';
 import '../../../data/models/rating.dart';
+import '../../../data/models/rider_application.dart';
 import '../../../core/widgets/notification_bell.dart';
+import '../verification/rider_verification_providers.dart';
 
 class RiderHomeScreen extends ConsumerStatefulWidget {
   const RiderHomeScreen({super.key});
@@ -41,6 +45,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
 
   Future<void> _toggle(bool goOnline) async {
     if (_busy) return;
+    if (goOnline && !ref.read(riderApprovedProvider)) {
+      _snack('Your documents must be approved before you can go online.');
+      return;
+    }
     if (!goOnline && ref.read(appUserProvider).value?.activeJobId != null) {
       _snack('Finish your current delivery before going offline.');
       return;
@@ -81,7 +89,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(appUserProvider).value;
-    final online = user?.isOnline ?? false;
+    final application = ref.watch(riderApplicationProvider);
+    final approved = ref.watch(riderApprovedProvider);
+    final online = approved && (user?.isOnline ?? false);
     final earnings =
         ref.watch(todayEarningsProvider).value ?? EarningsSummary.zero;
     final firstName = (user?.name ?? '').split(' ').first;
@@ -122,58 +132,60 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
             ),
             SizedBox(height: 20),
 
-            // Online / offline card
-            AnimatedContainer(
-              duration: Duration(milliseconds: 300),
-              padding: EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: online ? AppColors.green : context.surface,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: online ? AppColors.green : context.line,
+            if (!approved)
+              _VerificationCard(application: application)
+            else
+              AnimatedContainer(
+                duration: Duration(milliseconds: 300),
+                padding: EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: online ? AppColors.green : context.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: online ? AppColors.green : context.line,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              if (online) ...[
+                                const _PulseDot(),
+                                SizedBox(width: 8),
+                              ],
+                              Text(
+                                online ? 'You are online' : 'You are offline',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: online ? AppColors.cream : context.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            online ? 'Waiting for parcels near you...' : 'Go online to start receiving delivery requests.',
+                            style: TextStyle(
+                              color: online ? AppColors.cream : context.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: 12),
+                    _OnlineToggle(
+                      online: online,
+                      busy: _busy,
+                      onChanged: _toggle,
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            if (online) ...[
-                              const _PulseDot(),
-                              SizedBox(width: 8),
-                            ],
-                            Text(
-                              online ? 'You are online' : 'You are offline',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: online ? AppColors.cream : context.ink,
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: 6),
-                        Text(
-                          online ? 'Waiting for parcels near you...' : 'Go online to start receiving delivery requests.',
-                          style: TextStyle(
-                            color: online ? AppColors.cream : context.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  _OnlineToggle(
-                    online: online,
-                    busy: _busy,
-                    onChanged: _toggle,
-                  ),
-                ],
-              ),
-            ),
             SizedBox(height: 16),
             if (user?.activeJobId != null) ...[
               ActiveJobCard(),
@@ -244,6 +256,61 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _VerificationCard extends ConsumerWidget {
+  const _VerificationCard({required this.application});
+
+  final AsyncValue<RiderApplication?> application;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final submission = application.asData?.value;
+    final (title, message, action) = switch (submission?.status) {
+      RiderReviewStatus.pending => (
+        'Documents under review',
+        'You can go online once your application is approved.',
+        'View status',
+      ),
+      RiderReviewStatus.rejected => (
+        'Changes requested',
+        submission!.rejectionReason,
+        'Update documents',
+      ),
+      _ => (
+        'Verify your rider account',
+        'Upload your documents and vehicle details to go online after approval.',
+        'Upload documents',
+      ),
+    };
+    return AppCard(
+      child: application.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : application.hasError
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(friendlyError(application.error!)),
+                TextButton(
+                  onPressed: () => ref.invalidate(riderApplicationProvider),
+                  child: const Text('Retry verification status'),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 6),
+                Text(message),
+                TextButton(
+                  onPressed: () => context.push('/rider-documents'),
+                  child: Text(action),
+                ),
+              ],
+            ),
     );
   }
 }

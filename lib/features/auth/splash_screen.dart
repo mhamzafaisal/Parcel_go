@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/services/onboarding_storage.dart';
+import '../rider/verification/rider_verification_providers.dart';
 import 'auth_providers.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -25,7 +26,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Future<void> _loadSession() async {
     final user = await ref.read(authStateProvider.future);
     if (user?.emailVerified == true) {
-      await ref.read(appUserProvider.future);
+      final profile = await ref.read(appUserProvider.future);
+      if (profile == null) {
+        await ref.read(adminAccessProvider.future);
+      }
     }
   }
 
@@ -45,6 +49,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   void _retry() {
     ref.invalidate(authStateProvider);
     ref.invalidate(appUserProvider);
+    ref.invalidate(adminAccessProvider);
     _start();
   }
 

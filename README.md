@@ -103,6 +103,14 @@ firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
 
 New users verify their email before completing their profile. After opening the link sent by Firebase Authentication, return to the app and select **I have verified**. Use **Resend email** to request another link.
 
+### Rider approval admin
+
+1. In Firebase Console, create an Email/Password user under **Authentication → Users**, then copy the user's UID.
+2. In the default Cloud Firestore database, create a document in the `admins` collection with that UID as its document ID. Set the Boolean field `active` to `true`.
+3. Sign in with the admin account and verify its email. The app opens **Rider approvals**, where the admin can review pending documents and approve or reject each application.
+
+Riders upload five photos and their vehicle details after registration. Approval enables online availability and shares the reviewed name and passport-size photo with customers. Customers see the rider's rating on the tracking screen.
+
 ## Codebase
 
 The app uses Flutter and Dart, Riverpod for state management, and GoRouter for navigation. Firebase Authentication handles sign-in, and Cloud Firestore stores shipments and streams delivery updates. Maps use `flutter_map` with OpenStreetMap tiles, Nominatim for address search, and Geolocator for device location.

@@ -151,6 +151,15 @@ class AccountDeletionService {
     onProgress?.call('Removing your profile...', 0.97);
     await beforeProfileRemoval();
     final last = _db.batch();
+    if (user['role'] == 'rider') {
+      for (final collection in [
+        'riderApplications',
+        'riderDocuments',
+        'riderPublicProfiles',
+      ]) {
+        last.delete(_db.collection(collection).doc(uid));
+      }
+    }
     last.delete(userRef);
     if (cnic != null && cnic.isNotEmpty) {
       last.delete(_db.collection('cnics').doc(cnic));

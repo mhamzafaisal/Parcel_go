@@ -9,6 +9,8 @@
 <p align="center">
   <a href="https://github.com/mhamzafaisal/Parcel_go/releases/tag/v1.0.0">Download for Android</a>
   ·
+  <a href="#screenshots">Screenshots</a>
+  ·
   <a href="#run-from-source">Run from source</a>
 </p>
 
@@ -17,6 +19,55 @@
     <img src="https://github.com/mhamzafaisal/Parcel_go/actions/workflows/flutter.yml/badge.svg?branch=main" alt="Flutter CI status">
   </a>
 </p>
+
+## Screenshots
+
+Screens captured from the app with sample delivery data. Select any image to view it at full size.
+
+| Customer home | Live tracking | Rider dashboard |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/customer-home.png"><img src="docs/screenshots/customer-home.png" width="212" alt="Customer dashboard with booking, tracking, and recent shipments"></a> | <a href="docs/screenshots/live-tracking.png"><img src="docs/screenshots/live-tracking.png" width="212" alt="Shipment tracking map with the rider, pickup, and drop-off markers"></a> | <a href="docs/screenshots/rider-home.png"><img src="docs/screenshots/rider-home.png" width="212" alt="Online rider dashboard with nearby parcel jobs"></a> |
+
+<details>
+<summary>Getting started</summary>
+
+| Welcome | Sign in | Verify email |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/welcome.png"><img src="docs/screenshots/welcome.png" width="212" alt="ParcelGo onboarding screen"></a> | <a href="docs/screenshots/sign-in.png"><img src="docs/screenshots/sign-in.png" width="212" alt="Email and password sign-in screen"></a> | <a href="docs/screenshots/verify-email.png"><img src="docs/screenshots/verify-email.png" width="212" alt="Email verification instructions and resend option"></a> |
+
+</details>
+
+<details>
+<summary>Customer booking, orders, and account</summary>
+
+| Pickup location | Parcel details | Fare estimate |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/pickup-location.png"><img src="docs/screenshots/pickup-location.png" width="212" alt="Map picker with an address search and a selected pickup point"></a> | <a href="docs/screenshots/parcel-details.png"><img src="docs/screenshots/parcel-details.png" width="212" alt="Parcel category, size, weight, and recipient details form"></a> | <a href="docs/screenshots/fare-estimate.png"><img src="docs/screenshots/fare-estimate.png" width="212" alt="Shipment summary with delivery speed and an itemized fare"></a> |
+
+| Cash payment | Booking confirmation | Order history |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/cash-payment.png"><img src="docs/screenshots/cash-payment.png" width="212" alt="Payment screen with a choice of sender or recipient paying"></a> | <a href="docs/screenshots/booking-confirmed.png"><img src="docs/screenshots/booking-confirmed.png" width="212" alt="Confirmation with a sample tracking ID and delivery code"></a> | <a href="docs/screenshots/order-history.png"><img src="docs/screenshots/order-history.png" width="212" alt="Customer orders with status filters"></a> |
+
+| Notifications | Customer profile | Delivery rating |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/notifications.png"><img src="docs/screenshots/notifications.png" width="212" alt="Notifications for recent shipment status changes"></a> | <a href="docs/screenshots/customer-profile.png"><img src="docs/screenshots/customer-profile.png" width="212" alt="Customer profile with account settings and saved addresses"></a> | <a href="docs/screenshots/rate-delivery.png"><img src="docs/screenshots/rate-delivery.png" width="212" alt="Post-delivery rating and comment form"></a> |
+
+</details>
+
+<details>
+<summary>Rider jobs, handover, and earnings</summary>
+
+| Job request | Active delivery | Parcel handover |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/rider-job.png"><img src="docs/screenshots/rider-job.png" width="212" alt="Nearby job request with route, pickup distance, and rider earnings"></a> | <a href="docs/screenshots/rider-delivery.png"><img src="docs/screenshots/rider-delivery.png" width="212" alt="Rider map and delivery progress for an active job"></a> | <a href="docs/screenshots/rider-handover.png"><img src="docs/screenshots/rider-handover.png" width="212" alt="Rider form for the delivery code, cash collection, and optional photo"></a> |
+
+| Earnings | Rider profile |
+| :---: | :---: |
+| <a href="docs/screenshots/rider-earnings.png"><img src="docs/screenshots/rider-earnings.png" width="212" alt="Rider earnings, cash summary, and delivery history"></a> | <a href="docs/screenshots/rider-profile.png"><img src="docs/screenshots/rider-profile.png" width="212" alt="Rider account with statistics and customer ratings"></a> |
+
+</details>
+
+Map data © OpenStreetMap contributors. [Map attribution and license](https://www.openstreetmap.org/copyright)
 
 ## Delivery workflow
 

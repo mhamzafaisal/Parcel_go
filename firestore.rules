@@ -10,6 +10,9 @@ service cloud.firestore {
     // holds vehicle and review metadata, and riderDocuments/{uid} holds the five
     // private photos for that submission. riderPublicProfiles/{uid} holds the
     // approved display name and portrait only. Ratings remain in riderStats.
+    // Offer requests set fareOffersEnabled on both the shipment and its job.
+    // fareOffers/{shipmentId}_{riderId} stores those IDs, the customer ID,
+    // the whole-PKR amount, estimated pickup distance in km and update time.
 
     // ===================== Helper functions =====================
 
@@ -246,8 +249,44 @@ service cloud.firestore {
       let s = getAfter(/databases/$(database)/documents/shipments/$(id)).data;
       return s.customerId == request.auth.uid
         && s.price == job.price
+        && s.get('fareOffersEnabled', false) == job.get('fareOffersEnabled', false)
         && s.pickup == job.pickup
         && s.drop == job.drop;
+    }
+
+    function validFareOffer(offerId, offer) {
+      return offer.keys().hasOnly([
+               'shipmentId', 'customerId', 'riderId', 'amount', 'pickupDistanceKm', 'updatedAt'])
+        && offer.shipmentId is string
+        && offer.shipmentId.matches('^PG[A-HJ-NP-Z2-9]{7}$')
+        && offer.customerId is string
+        && offer.customerId != request.auth.uid
+        && offer.riderId == request.auth.uid
+        && offerId == offer.shipmentId + '_' + offer.riderId
+        && offer.amount is int && offer.amount >= 1 && offer.amount <= 50000
+        && offer.pickupDistanceKm is number
+        && offer.pickupDistanceKm >= 0 && offer.pickupDistanceKm <= 13
+        && offer.updatedAt == request.time;
+    }
+
+    function offerRequestIsOpen(offer) {
+      let s = getAfter(/databases/$(database)/documents/shipments/$(offer.shipmentId)).data;
+      let j = getAfter(/databases/$(database)/documents/jobs/$(offer.shipmentId)).data;
+      return s.customerId == offer.customerId && j.customerId == offer.customerId
+        && s.status == 'created' && j.status == 'open'
+        && s.riderId == null && j.riderId == null
+        && s.get('fareOffersEnabled', false) == true
+        && j.get('fareOffersEnabled', false) == true;
+    }
+
+    function canWriteFareOffer(offerId) {
+      let offer = request.resource.data;
+      return verifiedEmail()
+        && validFareOffer(offerId, offer)
+        && riderIsFree()
+        && profileAcceptsNewData(request.auth.uid)
+        && offerRequestIsOpen(offer)
+        && profileAcceptsNewData(offer.customerId);
     }
 
     // Rating: shipment delivered ho, isi customer ki, isi rider ki
@@ -452,12 +491,15 @@ service cloud.firestore {
              'trackingId', 'customerId', 'riderId', 'status', 'pickup', 'drop',
              'category', 'size', 'weightKg', 'fragile', 'speed', 'receiverName',
              'receiverPhone', 'notes', 'hasPhoto', 'price', 'etaMinutes',
-             'roadKm', 'priceLines', 'paymentMethod', 'payer', 'createdAt'])
+             'roadKm', 'priceLines', 'paymentMethod', 'payer', 'createdAt', 'fareOffersEnabled'])
         && request.resource.data.customerId == request.auth.uid
         && profileAcceptsNewData(request.auth.uid)
         && request.resource.data.trackingId == shipmentId
         && request.resource.data.riderId == null
         && request.resource.data.status == 'created'
+        && request.resource.data.get('fareOffersEnabled', false) is bool
+        && (request.resource.data.get('fareOffersEnabled', false) == false
+            || getAfter(/databases/$(database)/documents/jobs/$(shipmentId)).data.fareOffersEnabled == true)
         && request.resource.data.category in ['documents', 'clothes', 'electronics', 'food', 'other']
         && request.resource.data.size in ['small', 'medium', 'large']
         && request.resource.data.speed in ['standard', 'express']
@@ -486,6 +528,7 @@ service cloud.firestore {
       allow update: if signedIn()
         && resource.data.riderId == null
         && resource.data.status == 'created'
+        && resource.data.get('fareOffersEnabled', false) == false
         && riderApproved(request.auth.uid)
         && profileAcceptsNewData(resource.data.customerId)
         && request.resource.data.status == 'assigned'
@@ -636,7 +679,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'trackingId', 'customerId', 'status', 'riderId', 'pickup', 'drop',
              'category', 'size', 'weightKg', 'fragile', 'speed', 'price',
-             'riderEarning', 'roadKm', 'createdAt'])
+             'riderEarning', 'roadKm', 'createdAt', 'fareOffersEnabled'])
         && request.resource.data.trackingId == jobId
         && request.resource.data.customerId == request.auth.uid
         && profileAcceptsNewData(request.auth.uid)
@@ -650,6 +693,7 @@ service cloud.firestore {
 
       allow update: if signedIn()
         && resource.data.status == 'open'
+        && resource.data.get('fareOffersEnabled', false) == false
         && resource.data.riderId == null
         && request.resource.data.status == 'taken'
         && request.resource.data.riderId == request.auth.uid
@@ -663,6 +707,24 @@ service cloud.firestore {
         && resource.data.customerId == request.auth.uid
         && isDeleting()
         && canDeleteJob(jobId);
+    }
+
+    // ===================== fare offers =====================
+
+    match /fareOffers/{offerId} {
+      allow read: if signedIn()
+        && (resource.data.customerId == request.auth.uid
+            || resource.data.riderId == request.auth.uid);
+
+      allow create: if canWriteFareOffer(offerId);
+      allow update: if canWriteFareOffer(offerId)
+        && resource.data.riderId == request.auth.uid
+        && changedKeys().hasOnly(['amount', 'pickupDistanceKm', 'updatedAt']);
+
+      allow delete: if signedIn()
+        && (resource.data.customerId == request.auth.uid
+            || resource.data.riderId == request.auth.uid)
+        && isDeleting();
     }
 
     // ===================== earnings =====================

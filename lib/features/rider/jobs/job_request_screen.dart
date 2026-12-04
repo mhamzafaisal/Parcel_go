@@ -16,6 +16,7 @@ import '../../../data/repositories/job_repository.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../data/services/job_matching.dart';
 import '../home/job_providers.dart';
+import 'rider_fare_offer_action.dart';
 
 class JobRequestScreen extends ConsumerStatefulWidget {
   final NearbyJob nearby;
@@ -35,6 +36,7 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.nearby.job.fareOffersEnabled) return;
     _timer = Timer.periodic(Duration(seconds: 1), (t) {
       if (!mounted || _accepting) return;
       if (_secondsLeft <= 1) {
@@ -200,11 +202,15 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'You earn',
+                          job.fareOffersEnabled ? 'Estimated fare' : 'You earn',
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                         Text(
-                          formatRs(job.riderEarning),
+                          formatRs(
+                            job.fareOffersEnabled
+                                ? job.price
+                                : job.riderEarning,
+                          ),
                           style: TextStyle(
                             fontSize: 30,
                             fontWeight: FontWeight.w800,
@@ -214,34 +220,35 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
                       ],
                     ),
                   ),
-                  SizedBox(
-                    height: 52,
-                    width: 52,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          height: 52,
-                          width: 52,
-                          child: CircularProgressIndicator(
-                            value: _secondsLeft / _totalSeconds,
-                            strokeWidth: 5,
-                            color: _secondsLeft <= 10
-                                ? AppColors.danger
-                                : AppColors.green,
-                            backgroundColor: context.line,
+                  if (!job.fareOffersEnabled)
+                    SizedBox(
+                      height: 52,
+                      width: 52,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SizedBox(
+                            height: 52,
+                            width: 52,
+                            child: CircularProgressIndicator(
+                              value: _secondsLeft / _totalSeconds,
+                              strokeWidth: 5,
+                              color: _secondsLeft <= 10
+                                  ? AppColors.danger
+                                  : AppColors.green,
+                              backgroundColor: context.line,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '$_secondsLeft',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
+                          Text(
+                            '$_secondsLeft',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -303,7 +310,9 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
             ),
             SizedBox(height: 12),
             Text(
-              'Receiver details are shown after you accept.',
+              job.fareOffersEnabled
+                  ? 'The customer can see your fare, rating and estimated distance to pickup.'
+                  : 'Receiver details are shown after you accept.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
@@ -312,42 +321,44 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 54,
-                  child: OutlinedButton(
-                    onPressed: _accepting ? null : _reject,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.danger,
-                      side: BorderSide(color: AppColors.danger),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+          child: job.fareOffersEnabled
+              ? RiderFareOfferAction(shipmentId: job.id)
+              : Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 54,
+                        child: OutlinedButton(
+                          onPressed: _accepting ? null : _reject,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            side: BorderSide(color: AppColors.danger),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: Text(
+                            'Reject',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                    child: Text(
-                      'Reject',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                    SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: PrimaryButton(
+                        label: 'Accept parcel',
+                        icon: Icons.check,
+                        isLoading: _accepting,
+                        onPressed: _accept,
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: PrimaryButton(
-                  label: 'Accept parcel',
-                  icon: Icons.check,
-                  isLoading: _accepting,
-                  onPressed: _accept,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

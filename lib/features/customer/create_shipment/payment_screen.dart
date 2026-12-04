@@ -24,6 +24,7 @@ class PaymentScreen extends ConsumerStatefulWidget {
 
 class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   PaymentPayer _payer = PaymentPayer.sender;
+  bool _fareOffersEnabled = false;
   bool _booking = false;
   bool _done = false;
 
@@ -44,6 +45,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     }
 
     setState(() => _booking = true);
+    final payer = _payer;
+    final fareOffersEnabled = _fareOffersEnabled;
     try {
       final result = await ref
           .read(shipmentRepositoryProvider)
@@ -61,7 +64,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
             notes: draft.notes,
             photo: draft.photo,
             price: price,
-            payer: _payer,
+            payer: payer,
+            fareOffersEnabled: fareOffersEnabled,
           );
       if (!mounted) return;
 
@@ -71,7 +75,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         otp: result.otp,
         total: price.total,
         etaMinutes: price.etaMinutes,
-        payer: _payer,
+        payer: payer,
+        fareOffersEnabled: fareOffersEnabled,
       );
 
       // Draft saaf karo taake peeche (back) se dobara booking na ho sake
@@ -130,6 +135,21 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         child: ListView(
           padding: EdgeInsets.all(20),
           children: [
+            Text('Fare type', style: Theme.of(context).textTheme.titleMedium),
+            SizedBox(height: 10),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Fixed fare')),
+                ButtonSegment(value: true, label: Text('Rider offers')),
+              ],
+              selected: {_fareOffersEnabled},
+              onSelectionChanged: _booking
+                  ? null
+                  : (selection) => setState(() {
+                      _fareOffersEnabled = selection.single;
+                    }),
+            ),
+            SizedBox(height: 14),
             // Total
             Container(
               padding: EdgeInsets.all(20),
@@ -141,7 +161,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Total to pay',
+                    _fareOffersEnabled ? 'Estimated fare' : 'Total to pay',
                     style: TextStyle(color: AppColors.cream),
                   ),
                   SizedBox(height: 4),
@@ -161,6 +181,10 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                 ],
               ),
             ),
+            if (_fareOffersEnabled) ...[
+              SizedBox(height: 8),
+              Text('Post your request to see fares from nearby riders.'),
+            ],
             SizedBox(height: 24),
 
             Text(
@@ -202,7 +226,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     : Icons.south_west,
                 title: p.label,
                 selected: _payer == p,
-                onTap: () => setState(() => _payer = p),
+                onTap: _booking ? null : () => setState(() => _payer = p),
               ),
               SizedBox(height: 10),
             ],
@@ -213,7 +237,9 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
             ),
             SizedBox(height: 20),
             PrimaryButton(
-              label: 'Confirm booking',
+              label: _fareOffersEnabled
+                  ? 'Request fare offers'
+                  : 'Confirm booking',
               icon: Icons.check_circle_outline,
               isLoading: _booking,
               onPressed: () => _confirm(draft, price),

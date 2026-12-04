@@ -6,7 +6,7 @@ import '../models/shipment.dart';
 
 final jobRepositoryProvider = Provider<JobRepository>((ref) => JobRepository());
 
-enum JobError { taken, gone, busy, offline }
+enum JobError { taken, gone, busy, offline, requiresOffer }
 
 class JobException implements Exception {
   final JobError error;
@@ -22,6 +22,8 @@ class JobException implements Exception {
         return 'Finish your current delivery first.';
       case JobError.offline:
         return 'Go online to accept parcels.';
+      case JobError.requiresOffer:
+        return 'This customer is collecting fare offers.';
     }
   }
 }
@@ -55,6 +57,9 @@ class JobRepository {
       final data = job.data()!;
       if (data['status'] != 'open' || data['riderId'] != null) {
         throw const JobException(JobError.taken);
+      }
+      if (data['fareOffersEnabled'] == true) {
+        throw const JobException(JobError.requiresOffer);
       }
 
       final user = (await tx.get(userRef)).data() ?? {};

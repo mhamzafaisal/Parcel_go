@@ -67,12 +67,21 @@ Screens captured from the app with sample delivery data. Select any image to vie
 
 </details>
 
+<details>
+<summary>Fare offers</summary>
+
+| Request fare offers | Rider sends an offer | Customer compares offers |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/fare-offer-payment.png"><img src="docs/screenshots/fare-offer-payment.png" width="212" alt="Payment screen with Rider offers selected and the estimated fare"></a> | <a href="docs/screenshots/fare-offer-rider.png"><img src="docs/screenshots/fare-offer-rider.png" width="212" alt="Rider entering an offer in PKR for a nearby parcel request"></a> | <a href="docs/screenshots/fare-offer-customer.png"><img src="docs/screenshots/fare-offer-customer.png" width="212" alt="Customer sees multiple rider offers with fare, rating, and estimated distance to pickup"></a> |
+
+</details>
+
 Map data © OpenStreetMap contributors. [Map attribution and license](https://www.openstreetmap.org/copyright)
 
 ## Delivery workflow
 
 1. **Book.** Customers choose pickup and drop-off locations by address, GPS, or map pin. They select standard or express delivery and review the fare in PKR and estimated delivery time before confirming.
-2. **Accept.** Online riders see nearby jobs and can accept a booking. The app provides pickup and drop-off details so riders can navigate to each stop.
+2. **Accept or send a fare offer.** Online riders can accept nearby fixed-fare bookings. When a customer requests fare offers, nearby riders can send a price and the customer sees a live list with fares, ratings, and estimated pickup distances.
 3. **Track.** Riders update the shipment status and share their live location during delivery. Customers can see the rider on a map, receive in-app updates, and revisit past shipments.
 4. **Hand over.** The recipient gives the rider a six-digit delivery code. The rider can attach a proof-of-delivery photo, and the customer can rate the rider afterward.
 
@@ -110,6 +119,14 @@ New users verify their email before completing their profile. After opening the 
 3. Sign in with the admin account and verify its email. The app opens **Rider approvals**, where the admin can review pending documents and approve or reject each application.
 
 Riders upload five photos and their vehicle details after registration. Approval enables online availability and shares the reviewed name and passport-size photo with customers. Customers see the rider's rating on the tracking screen.
+
+### Check fare offers
+
+1. Run the current build in two sessions, such as an Android emulator and Chrome, with the same Firebase project. Deploy the current rules to that project with `firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`.
+2. Sign in as a customer in one session and as an approved rider with no active delivery in the other. Allow location access, go online as the rider, and choose a pickup within 10 km of the rider's location.
+3. As the customer, create a parcel booking. On **Payment**, select **Rider offers** and tap **Request fare offers**. Leave the confirmation screen open.
+4. As the rider, open the request under **Nearby parcels**. Tap **Send fare offer**, enter a whole-PKR amount, and send it.
+5. Check that the customer sees the fare, rider rating, and estimated distance to pickup. Tap **Edit fare offer** on the rider side and verify that the customer's row updates. Send an offer from a second rider to check that the lower fare appears first. Reopen the booking from **Orders** to see the list again.
 
 ## Codebase
 

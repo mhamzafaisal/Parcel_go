@@ -7,6 +7,7 @@ import '../../../core/utils/format.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../data/models/parcel_options.dart';
+import '../tracking/fare_offers_section.dart';
 
 class BookingConfirmation {
   final String shipmentId;
@@ -15,6 +16,7 @@ class BookingConfirmation {
   final int total;
   final int etaMinutes;
   final PaymentPayer payer;
+  final bool fareOffersEnabled;
 
   const BookingConfirmation({
     required this.shipmentId,
@@ -23,6 +25,7 @@ class BookingConfirmation {
     required this.total,
     required this.etaMinutes,
     required this.payer,
+    this.fareOffersEnabled = false,
   });
 }
 
@@ -70,18 +73,27 @@ class BookingConfirmedScreen extends StatelessWidget {
             SizedBox(height: 20),
             Center(
               child: Text(
-                'Booking confirmed!',
+                data.fareOffersEnabled
+                    ? 'Request posted!'
+                    : 'Booking confirmed!',
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
             ),
             SizedBox(height: 6),
             Center(
               child: Text(
-                'A rider will be assigned to your parcel soon.',
+                data.fareOffersEnabled
+                    ? 'Nearby riders can send you their fares.'
+                    : 'A rider will be assigned to your parcel soon.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
             SizedBox(height: 24),
+
+            if (data.fareOffersEnabled) ...[
+              FareOffersSection(shipmentId: data.shipmentId),
+              SizedBox(height: 20),
+            ],
 
             // Tracking ID
             AppCard(
@@ -169,7 +181,10 @@ class BookingConfirmedScreen extends StatelessWidget {
             AppCard(
               child: Column(
                 children: [
-                  _DetailRow('Amount', formatRs(data.total)),
+                  _DetailRow(
+                    data.fareOffersEnabled ? 'Estimated fare' : 'Amount',
+                    formatRs(data.total),
+                  ),
                   _DetailRow('Payment', 'Cash'),
                   _DetailRow('Who pays', data.payer.label),
                   _DetailRow(

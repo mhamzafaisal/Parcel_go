@@ -97,6 +97,7 @@ class ShipmentRepository {
     required Uint8List? photo,
     required PriceBreakdown price,
     required PaymentPayer payer,
+    bool fareOffersEnabled = false,
   }) async {
     final otp = generateOtp();
     FirebaseException? lastError;
@@ -123,6 +124,7 @@ class ShipmentRepository {
         'notes': notes,
         'hasPhoto': photo != null,
         'price': price.total,
+        if (fareOffersEnabled) 'fareOffersEnabled': true,
         'etaMinutes': price.etaMinutes,
         'roadKm': double.parse(price.roadKm.toStringAsFixed(1)),
         'priceLines': [
@@ -147,6 +149,7 @@ class ShipmentRepository {
         'fragile': fragile,
         'speed': speed.value,
         'price': price.total,
+        if (fareOffersEnabled) 'fareOffersEnabled': true,
         'riderEarning': PricingService.riderEarning(price.total),
         'roadKm': double.parse(price.roadKm.toStringAsFixed(1)),
         'createdAt': FieldValue.serverTimestamp(),

@@ -223,11 +223,13 @@ class _JobCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    'You earn',
+                    job.fareOffersEnabled ? 'Estimated fare' : 'You earn',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   Text(
-                    formatRs(job.riderEarning),
+                    formatRs(
+                      job.fareOffersEnabled ? job.price : job.riderEarning,
+                    ),
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -238,6 +240,13 @@ class _JobCard extends StatelessWidget {
               ),
             ],
           ),
+          if (job.fareOffersEnabled) ...[
+            SizedBox(height: 4),
+            Text(
+              'Customer is requesting offers',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
           SizedBox(height: 12),
           Row(
             children: [

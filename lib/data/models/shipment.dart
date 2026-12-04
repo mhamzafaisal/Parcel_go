@@ -28,6 +28,7 @@ class Shipment {
   final String dropAddress;
   final ShipmentStatus status;
   final double price;
+  final bool fareOffersEnabled;
   final DateTime createdAt;
   final String receiverName;
   final String receiverPhone;
@@ -53,6 +54,7 @@ class Shipment {
     required this.status,
     required this.price,
     required this.createdAt,
+    this.fareOffersEnabled = false,
     this.receiverName = '',
     this.receiverPhone = '',
     this.notes = '',
@@ -108,6 +110,7 @@ class Shipment {
       dropAddress: drop['address'] as String? ?? '-',
       status: ShipmentStatus.fromValue(d['status'] as String?),
       price: (d['price'] as num?)?.toDouble() ?? 0,
+      fareOffersEnabled: d['fareOffersEnabled'] == true,
       // Naye likhe gaye document mein server time kuch pal null hota hai
       createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
       receiverName: d['receiverName'] as String? ?? '',

@@ -20,6 +20,7 @@ import '../../../data/repositories/live_location_repository.dart';
 import '../../../data/services/pricing_service.dart';
 import '../../../data/services/tracking_policy.dart';
 import 'assigned_rider_card.dart';
+import 'fare_offers_section.dart';
 import 'tracking_providers.dart';
 import 'rating_providers.dart';
 
@@ -290,15 +291,18 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
               ),
               SizedBox(height: 14),
 
-              _statusCard(
-                s: s,
-                toPickup: toPickup,
-                live: live,
-                roadKm: roadKm,
-                eta: eta,
-                stale: stale,
-                now: now,
-              ),
+              if (s.fareOffersEnabled && s.status == ShipmentStatus.created)
+                FareOffersSection(shipmentId: s.id)
+              else
+                _statusCard(
+                  s: s,
+                  toPickup: toPickup,
+                  live: live,
+                  roadKm: roadKm,
+                  eta: eta,
+                  stale: stale,
+                  now: now,
+                ),
               SizedBox(height: 14),
               if (s.riderId case final riderId?)
                 AssignedRiderCard(riderId: riderId),
@@ -495,7 +499,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Price details',
+                      s.fareOffersEnabled && s.status == ShipmentStatus.created
+                          ? 'Estimated fare'
+                          : 'Price details',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     SizedBox(height: 8),
@@ -506,7 +512,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                       child: Divider(height: 1, color: context.line),
                     ),
                     _KeyValueRow(
-                      'Total',
+                      s.fareOffersEnabled && s.status == ShipmentStatus.created
+                          ? 'Estimate'
+                          : 'Total',
                       formatRs(s.price.round()),
                       bold: true,
                     ),

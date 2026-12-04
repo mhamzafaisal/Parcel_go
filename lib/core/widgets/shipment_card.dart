@@ -57,7 +57,10 @@ class ShipmentCard extends StatelessWidget {
               StatusChip(status: shipment.status),
               SizedBox(height: 6),
               Text(
-                formatRs(shipment.price.round()),
+                shipment.fareOffersEnabled &&
+                        shipment.status == ShipmentStatus.created
+                    ? 'Fare offers'
+                    : formatRs(shipment.price.round()),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ],

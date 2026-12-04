@@ -98,6 +98,11 @@ class AccountDeletionService {
     final jobs = await _refs(
       _db.collection('jobs').where('customerId', isEqualTo: uid),
     );
+    final offers = _db.collection('fareOffers');
+    final fareOffers = <DocumentReference<Map<String, dynamic>>>{
+      ...await _refs(offers.where('customerId', isEqualTo: uid)),
+      ...await _refs(offers.where('riderId', isEqualTo: uid)),
+    }.toList();
     final ratings = <DocumentReference<Map<String, dynamic>>>{
       ...await _refs(
         _db.collection('ratings').where('customerId', isEqualTo: uid),
@@ -121,6 +126,7 @@ class AccountDeletionService {
     final steps =
         <(String, List<DocumentReference<Map<String, dynamic>>>, int)>[
           ('Deleting parcel records...', subDocs, _guardedBatch),
+          ('Deleting fare offers...', fareOffers, _guardedBatch),
           ('Deleting your parcels...', parents, _guardedBatch),
           ('Deleting jobs...', jobs, _guardedBatch),
           ('Deleting ratings...', ratings, _guardedBatch),

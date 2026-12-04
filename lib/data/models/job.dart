@@ -15,6 +15,7 @@ class Job {
   final DeliverySpeed speed;
   final int price;
   final int riderEarning;
+  final bool fareOffersEnabled;
   final double roadKm;
   final DateTime createdAt;
 
@@ -33,6 +34,7 @@ class Job {
     required this.riderEarning,
     required this.roadKm,
     required this.createdAt,
+    this.fareOffersEnabled = false,
   });
 
   factory Job.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -55,6 +57,7 @@ class Job {
           orElse: () => DeliverySpeed.standard),
       price: (d['price'] as num?)?.toInt() ?? 0,
       riderEarning: (d['riderEarning'] as num?)?.toInt() ?? 0,
+      fareOffersEnabled: d['fareOffersEnabled'] == true,
       roadKm: (d['roadKm'] as num?)?.toDouble() ?? 0,
       createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
     );

@@ -19,7 +19,7 @@ class AccountDeletionService {
 
   // A batch can make up to 20 security rules document access calls.
   static const _guardedBatch = 8;
-  static const _plainBatch = 400;
+  static const _writeTimeout = Duration(seconds: 20);
   static const _server = GetOptions(source: Source.server);
 
   Future<List<DocumentReference<Map<String, dynamic>>>> _refs(
@@ -80,7 +80,7 @@ class AccountDeletionService {
         if (current == null) throw StateError('Profile not found');
         _checkActiveJob(current);
         transaction.update(userRef, {'deleting': true});
-      });
+      }).timeout(_writeTimeout);
 
       // Catch bookings and assignments that committed before the marker.
       shipments = await shipmentQuery.get(_server);
@@ -136,8 +136,8 @@ class AccountDeletionService {
             [if (statsSnapshot.exists) statsSnapshot.reference],
             _guardedBatch,
           ),
-          ('Deleting notifications...', notifications, _plainBatch),
-          ('Deleting saved addresses...', addresses, _plainBatch),
+          ('Deleting notifications...', notifications, _guardedBatch),
+          ('Deleting saved addresses...', addresses, _guardedBatch),
         ];
     final total = steps.fold<int>(0, (soFar, step) => soFar + step.$2.length);
 
@@ -148,7 +148,7 @@ class AccountDeletionService {
         for (final record in part) {
           batch.delete(record);
         }
-        await batch.commit();
+        await batch.commit().timeout(_writeTimeout);
         done += part.length;
         onProgress?.call(label, 0.1 + 0.85 * done / total);
       }
@@ -170,6 +170,6 @@ class AccountDeletionService {
     if (cnic != null && cnic.isNotEmpty) {
       last.delete(_db.collection('cnics').doc(cnic));
     }
-    await last.commit();
+    await last.commit().timeout(_writeTimeout);
   }
 }

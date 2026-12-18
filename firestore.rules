@@ -138,7 +138,8 @@ service cloud.firestore {
     }
 
     function isDeleting() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('deleting', false) == true;
+      let profile = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return profile.data.get('deleting', false) == true;
     }
 
     function changedKeys() {
@@ -531,9 +532,10 @@ service cloud.firestore {
 
     function statusNotifOk(notifId, n) {
       let s = getAfter(/databases/$(database)/documents/shipments/$(n.shipmentId)).data;
+      let previous = get(/databases/$(database)/documents/shipments/$(n.shipmentId)).data;
       return n.kind in ['assigned', 'picked_up', 'in_transit', 'delivered']
         && n.kind == s.status
-        && get(/databases/$(database)/documents/shipments/$(n.shipmentId)).data.status != n.kind
+        && previous.status != n.kind
         && notifId == n.shipmentId + '_' + n.kind
         && n.title == statusTitle(n.kind)
         && n.body == 'Tracking ID ' + n.shipmentId
@@ -573,7 +575,7 @@ service cloud.firestore {
       let uid = request.auth.uid;
       let job = getAfter(/databases/$(database)/documents/jobs/$(n.shipmentId));
       let offer = getAfter(
-        /databases/$(database)/documents/fareOffers/$(n.shipmentId + '_offer_' + uid));
+        /databases/$(database)/documents/fareOffers/$(n.shipmentId + '_' + uid));
       return n.kind == 'new_offer'
         && notifId == n.shipmentId + '_offer_' + uid
         && n.title == 'New offer'
@@ -1106,7 +1108,8 @@ service cloud.firestore {
 
     match /fareOffers/{offerId} {
       allow read: if signedIn()
-        && (resource.data.customerId == request.auth.uid
+        && (resource == null
+            || resource.data.customerId == request.auth.uid
             || resource.data.riderId == request.auth.uid);
 
       allow create: if canWriteFareOffer(offerId)
@@ -1142,6 +1145,8 @@ service cloud.firestore {
              'amount', 'fare', 'pickupDistanceKm', 'status', 'createdAt', 'updatedAt'])
         && request.resource.data.createdAt == resource.data.get('createdAt', request.time);
 
+      // Account deletion removes offers for the customer's jobs and the
+      // rider's own offers after users/{uid}.deleting is set.
       allow delete: if signedIn()
         && (resource.data.customerId == request.auth.uid
             || resource.data.riderId == request.auth.uid)

@@ -57,6 +57,35 @@ void main() {
     expect(old.platformFee, 58);
   });
 
+  test('period summary uses agreed fare and rider earning from offer jobs', () {
+    final offerEntries = [
+      EarningEntry(
+        jobId: 'offer-350',
+        amount: 280,
+        price: 350,
+        deliveredAt: DateTime(2026, 11, 11, 10, 0),
+      ),
+      EarningEntry(
+        jobId: 'offer-425',
+        amount: 340,
+        price: 425,
+        deliveredAt: DateTime(2026, 11, 10, 16, 0),
+      ),
+    ];
+
+    final summary = summarizePeriod(
+      offerEntries,
+      EarningsPeriod.week,
+      now,
+    );
+
+    expect(summary.earned, 620);
+    expect(summary.cash, 775);
+    expect(summary.platformFee, 155);
+    expect(summary.count, 2);
+    expect(summary.average, 310);
+  });
+
   test('last 7 days totals end with today', () {
     final days = dailyTotals(entries, now);
     expect(days.length, 7);

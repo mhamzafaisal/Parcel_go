@@ -532,23 +532,34 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                     Text(
                       s.fareOffersEnabled && s.status == ShipmentStatus.created
                           ? 'Estimated fare'
+                          : s.fareOffersEnabled && s.riderId != null
+                          ? 'Agreed fare'
                           : 'Price details',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     SizedBox(height: 8),
-                    for (final l in s.priceLines)
-                      _KeyValueRow(l.label, formatRs(l.amount)),
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Divider(height: 1, color: context.line),
-                    ),
-                    _KeyValueRow(
-                      s.fareOffersEnabled && s.status == ShipmentStatus.created
-                          ? 'Estimate'
-                          : 'Total',
-                      formatRs(s.price.round()),
-                      bold: true,
-                    ),
+                    if (s.fareOffersEnabled && s.riderId != null)
+                      _KeyValueRow(
+                        'Agreed cash fare',
+                        formatRs(s.price.round()),
+                        bold: true,
+                      )
+                    else ...[
+                      for (final l in s.priceLines)
+                        _KeyValueRow(l.label, formatRs(l.amount)),
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Divider(height: 1, color: context.line),
+                      ),
+                      _KeyValueRow(
+                        s.fareOffersEnabled &&
+                                s.status == ShipmentStatus.created
+                            ? 'Estimate'
+                            : 'Total',
+                        formatRs(s.price.round()),
+                        bold: true,
+                      ),
+                    ],
                     SizedBox(height: 6),
                     Text(
                       s.payer == null

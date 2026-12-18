@@ -1,9 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'shipment.dart';
 
 class AppNotification {
   final String id;
-  final String kind; // assigned, picked_up, in_transit, delivered, rating
+  final String kind;
   final String title;
   final String body;
   final String shipmentId;
@@ -60,16 +61,15 @@ Map<String, dynamic> statusNotificationData({
   required String userId,
   required String shipmentId,
   required ShipmentStatus status,
-}) =>
-    {
-      'userId': userId,
-      'kind': status.value,
-      'title': statusNotificationTitle(status),
-      'body': 'Tracking ID $shipmentId',
-      'shipmentId': shipmentId,
-      'read': false,
-      'createdAt': FieldValue.serverTimestamp(),
-    };
+}) => {
+  'userId': userId,
+  'kind': status.value,
+  'title': statusNotificationTitle(status),
+  'body': 'Tracking ID $shipmentId',
+  'shipmentId': shipmentId,
+  'read': false,
+  'createdAt': FieldValue.serverTimestamp(),
+};
 
 String ratingNotificationId(String shipmentId) => '${shipmentId}_rating';
 
@@ -77,13 +77,28 @@ String ratingNotificationId(String shipmentId) => '${shipmentId}_rating';
 Map<String, dynamic> ratingNotificationData({
   required String userId,
   required String shipmentId,
-}) =>
-    {
-      'userId': userId,
-      'kind': 'rating',
-      'title': 'New rating',
-      'body': 'You received a new rating',
-      'shipmentId': shipmentId,
-      'read': false,
-      'createdAt': FieldValue.serverTimestamp(),
-    };
+}) => {
+  'userId': userId,
+  'kind': 'rating',
+  'title': 'New rating',
+  'body': 'You received a new rating',
+  'shipmentId': shipmentId,
+  'read': false,
+  'createdAt': FieldValue.serverTimestamp(),
+};
+
+String offerAcceptedNotificationId(String jobId) => '${jobId}_offer_accepted';
+
+/// Rider ke liye: customer ne is ki offer choose ki
+Map<String, dynamic> offerAcceptedNotificationData({
+  required String userId,
+  required String shipmentId,
+}) => {
+  'userId': userId,
+  'kind': 'offer_accepted',
+  'title': 'Offer accepted',
+  'body': 'Your offer was accepted',
+  'shipmentId': shipmentId,
+  'read': false,
+  'createdAt': FieldValue.serverTimestamp(),
+};

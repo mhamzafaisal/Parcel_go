@@ -2,30 +2,94 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/utils/errors.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../data/models/fare_offer.dart';
 import '../../../data/repositories/fare_offer_repository.dart';
 import '../../auth/auth_providers.dart';
+import '../home/job_providers.dart';
 
-final _riderFareOfferProvider = StreamProvider.autoDispose
-    .family<FareOffer?, (String, String)>((ref, key) {
-      return ref
-          .watch(fareOfferRepositoryProvider)
-          .watchRiderOffer(key.$1, key.$2);
-    });
-
-class RiderFareOfferAction extends ConsumerWidget {
+class RiderFareOfferAction extends ConsumerStatefulWidget {
   final String shipmentId;
   const RiderFareOfferAction({super.key, required this.shipmentId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RiderFareOfferAction> createState() =>
+      _RiderFareOfferActionState();
+}
+
+class _RiderFareOfferActionState extends ConsumerState<RiderFareOfferAction> {
+  bool _withdrawing = false;
+
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _openOfferDialog(String riderId, int? initialFare) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _FareOfferDialog(
+        shipmentId: widget.shipmentId,
+        riderId: riderId,
+        initialAmount: initialFare,
+      ),
+    );
+  }
+
+  Future<void> _withdraw(String riderId) async {
+    if (_withdrawing) return;
+    setState(() => _withdrawing = true);
+    try {
+      await ref
+          .read(fareOfferRepositoryProvider)
+          .withdrawOffer(shipmentId: widget.shipmentId, riderId: riderId);
+      if (mounted) _snack('Offer withdrawn.');
+    } on FareOfferException catch (e) {
+      if (mounted) _snack(e.message);
+    } catch (e) {
+      if (mounted) {
+        _snack(
+          actionError(e, 'Could not withdraw your offer. Please try again.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _withdrawing = false);
+    }
+  }
+
+  Widget _withdrawButton(String riderId) {
+    return OutlinedButton.icon(
+      onPressed: _withdrawing ? null : () => _withdraw(riderId),
+      icon: _withdrawing
+          ? const SizedBox(
+              height: 16,
+              width: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.danger,
+              ),
+            )
+          : const Icon(Icons.close),
+      label: Text(_withdrawing ? 'Withdrawing...' : 'Withdraw offer'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.danger,
+        side: const BorderSide(color: AppColors.danger),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final uid = ref.watch(authStateProvider.select((a) => a.value?.uid));
     if (uid == null) return const SizedBox.shrink();
 
-    final provider = _riderFareOfferProvider((shipmentId, uid));
+    final provider = riderFareOfferProvider((widget.shipmentId, uid));
     return ref
         .watch(provider)
         .when(
@@ -35,28 +99,73 @@ class RiderFareOfferAction extends ConsumerWidget {
             label: 'Retry loading offer',
             onPressed: () => ref.invalidate(provider),
           ),
-          data: (offer) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (offer != null) ...[
-                Text('Offer sent · ${formatRs(offer.amount)}'),
-                const SizedBox(height: 6),
-              ],
-              PrimaryButton(
-                label: offer == null ? 'Send fare offer' : 'Edit fare offer',
-                icon: Icons.payments_outlined,
-                onPressed: () => showDialog<void>(
-                  context: context,
-              barrierDismissible: false,
-                  builder: (_) => _FareOfferDialog(
-                    shipmentId: shipmentId,
-                    riderId: uid,
-                    initialAmount: offer?.amount,
+          data: (offer) {
+            if (offer == null || offer.isWithdrawn) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (offer != null) ...[
+                    const Text('Offer withdrawn'),
+                    const SizedBox(height: 6),
+                  ],
+                  PrimaryButton(
+                    label: offer == null
+                        ? 'Send fare offer'
+                        : 'Send a new offer',
+                    icon: Icons.payments_outlined,
+                    onPressed: () => _openOfferDialog(uid, offer?.fare),
                   ),
+                ],
+              );
+            }
+
+            if (offer.isAccepted) {
+              return const Text(
+                'Offer accepted. Opening your delivery...',
+                textAlign: TextAlign.center,
+              );
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Waiting for the customer',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(height: 2),
+                Text(
+                  'Your offer: ${formatRs(offer.fare)}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _withdrawing
+                            ? null
+                            : () => _openOfferDialog(uid, offer.fare),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.green,
+                          side: const BorderSide(color: AppColors.green),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('Edit offer'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: _withdrawButton(uid)),
+                  ],
+                ),
+              ],
+            );
+          },
         );
   }
 }
@@ -132,11 +241,9 @@ class _FareOfferDialogState extends ConsumerState<_FareOfferDialog> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(labelText: 'Fare (PKR)'),
               validator: (value) {
-                final amount = int.tryParse(value ?? '');
-                if (amount == null ||
-                    amount < 1 ||
-                    amount > FareOffer.maxAmount) {
-                  return 'Enter an amount from 1 to ${FareOffer.maxAmount}.';
+                final fare = int.tryParse(value ?? '');
+                if (fare == null || !FareOffer.isValidFare(fare)) {
+                  return 'Enter an amount from ${FareOffer.minFare} to ${FareOffer.maxFare}.';
                 }
                 return null;
               },
@@ -145,10 +252,7 @@ class _FareOfferDialogState extends ConsumerState<_FareOfferDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              Text(_error!, style: const TextStyle(color: AppColors.danger)),
             ],
           ],
         ),
@@ -161,7 +265,7 @@ class _FareOfferDialogState extends ConsumerState<_FareOfferDialog> {
         FilledButton(
           onPressed: _sending ? null : _send,
           child: Text(
-            _sending ? 'Sending…' : (editing ? 'Save offer' : 'Send offer'),
+            _sending ? 'Sending...' : (editing ? 'Save offer' : 'Send offer'),
           ),
         ),
       ],

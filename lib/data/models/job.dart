@@ -7,6 +7,8 @@ class Job {
   final String id;
   final String trackingId;
   final String customerId;
+  final String status;
+  final String? riderId;
   final PlaceResult pickup;
   final PlaceResult drop;
   final ParcelCategory category;
@@ -16,6 +18,7 @@ class Job {
   final DeliverySpeed speed;
   final int price;
   final int riderEarning;
+  final int? agreedFare;
   final bool fareOffersEnabled;
   final double roadKm;
   final DateTime createdAt;
@@ -26,6 +29,8 @@ class Job {
     required this.id,
     required this.trackingId,
     required this.customerId,
+    this.status = 'open',
+    this.riderId,
     required this.pickup,
     required this.drop,
     required this.category,
@@ -35,6 +40,7 @@ class Job {
     required this.speed,
     required this.price,
     required this.riderEarning,
+    this.agreedFare,
     required this.roadKm,
     required this.createdAt,
     this.fareOffersEnabled = false,
@@ -50,6 +56,8 @@ class Job {
       id: doc.id,
       trackingId: d['trackingId'] as String? ?? doc.id,
       customerId: d['customerId'] as String? ?? '',
+      status: d['status'] as String? ?? 'open',
+      riderId: d['riderId'] as String?,
       pickup: PlaceResult.fromMap(d['pickup'] as Map<String, dynamic>),
       drop: PlaceResult.fromMap(d['drop'] as Map<String, dynamic>),
       category: ParcelCategory.values.firstWhere(
@@ -68,6 +76,7 @@ class Job {
       ),
       price: (d['price'] as num?)?.toInt() ?? 0,
       riderEarning: (d['riderEarning'] as num?)?.toInt() ?? 0,
+      agreedFare: (d['agreedFare'] as num?)?.toInt(),
       fareOffersEnabled: d['fareOffersEnabled'] == true,
       roadKm: (d['roadKm'] as num?)?.toDouble() ?? 0,
       createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),

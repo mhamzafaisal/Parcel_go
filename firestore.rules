@@ -12,7 +12,8 @@ service cloud.firestore {
     // approved display name and portrait only. Ratings remain in riderStats.
     // Offer requests set fareOffersEnabled on both the shipment and its job.
     // fareOffers/{shipmentId}_{riderId} stores those IDs, the customer ID,
-    // the whole-PKR amount, estimated pickup distance in km and update time.
+    // the whole-PKR fare (amount is kept for Task 36 compatibility), offer
+    // status, pickup distance, creation time and update time.
 
     // ===================== Helper functions =====================
 
@@ -275,6 +276,17 @@ service cloud.firestore {
       return j.status == 'taken' && j.riderId == uid;
     }
 
+    // Customer ne offer choose kiya: rider ka activeJobId usi job par set ho
+    function customerAssignedJobTo(jobId, uid) {
+      let j = getAfter(/databases/$(database)/documents/jobs/$(jobId));
+      return j != null
+        && j.data.customerId == request.auth.uid
+        && j.data.status == 'taken'
+        && j.data.riderId == uid
+        && j.data.get('takenAt', null) == request.time
+        && j.data.get('fareOffersEnabled', false) == true;
+    }
+
     // Job ki cheezein shipment se milti hon
     function shipmentMatchesJob(id, job) {
       let s = getAfter(/databases/$(database)/documents/shipments/$(id)).data;
@@ -287,18 +299,29 @@ service cloud.firestore {
         && s.get('expiresAt', null) == job.get('expiresAt', null);
     }
 
+    function offerFare(offer) {
+      return offer.get('fare', offer.get('amount', -1));
+    }
+
     function validFareOffer(offerId, offer) {
+      let fare = offerFare(offer);
       return offer.keys().hasOnly([
-               'shipmentId', 'customerId', 'riderId', 'amount', 'pickupDistanceKm', 'updatedAt'])
+               'shipmentId', 'customerId', 'riderId', 'amount', 'fare',
+               'pickupDistanceKm', 'status', 'createdAt', 'updatedAt'])
         && offer.shipmentId is string
         && offer.shipmentId.matches('^PG[A-HJ-NP-Z2-9]{7}$')
         && offer.customerId is string
         && offer.customerId != request.auth.uid
         && offer.riderId == request.auth.uid
         && offerId == offer.shipmentId + '_' + offer.riderId
-        && offer.amount is int && offer.amount >= 1 && offer.amount <= 50000
+        && offer.get('amount', null) is int
+        && offer.get('fare', null) is int
+        && offer.amount == offer.fare
+        && fare is int && fare >= 1 && fare <= 50000
         && offer.pickupDistanceKm is number
         && offer.pickupDistanceKm >= 0 && offer.pickupDistanceKm <= 13
+        && offer.status == 'pending'
+        && offer.createdAt is timestamp
         && offer.updatedAt == request.time;
     }
 
@@ -336,6 +359,109 @@ service cloud.firestore {
 
     function canWriteFareOffer(offerId) {
       return verifiedEmail() && canWriteFareOfferForVerifiedRider(offerId);
+    }
+
+    // Offer sirf tab tak likha ja sakta hai jab job aur shipment open hon.
+    function fareOfferJobIsOpen(offer) {
+      let shipment = get(/databases/$(database)/documents/shipments/$(offer.shipmentId));
+      let job = get(/databases/$(database)/documents/jobs/$(offer.shipmentId));
+      return shipment != null
+        && job != null
+        && offerRequestIsOpen(offer, shipment.data, job.data);
+    }
+
+    // Chuni gayi offer job ke taken rider aur agreed fare se milti ho.
+    function fareOfferCanBeAccepted(offer) {
+      let job = getAfter(/databases/$(database)/documents/jobs/$(offer.shipmentId));
+      let fare = offerFare(offer);
+      return job != null
+        && job.data.customerId == request.auth.uid
+        && job.data.status == 'taken'
+        && job.data.riderId == offer.riderId
+        && job.data.get('takenAt', null) == request.time
+        && job.data.get('fareOffersEnabled', false) == true
+        && job.data.get('agreedFare', null) is int
+        && job.data.agreedFare >= 1
+        && job.data.agreedFare <= 50000
+        && fare is int
+        && fare >= 1
+        && fare <= 50000
+        && job.data.agreedFare == fare;
+    }
+
+    // Customer choose batch: (a) ke saare document checks ek hi helper mein.
+    function canChooseOffer(jobId, next) {
+      let job = resource.data;
+      let offerId = jobId + '_' + next.riderId;
+      let offer = get(/databases/$(database)/documents/fareOffers/$(offerId));
+      let rider = getAfter(/databases/$(database)/documents/users/$(next.riderId));
+      let application = get(riderApplicationPath(next.riderId));
+      let shipment = getAfter(/databases/$(database)/documents/shipments/$(jobId));
+      let assignedEvent = existsAfter(
+        /databases/$(database)/documents/shipments/$(jobId)/events/assigned);
+      let agreedFare = next.get('agreedFare', 0);
+      return request.auth.uid == job.customerId
+        && job.status == 'open'
+        && job.get('riderId', null) == null
+        && job.get('fareOffersEnabled', false) == true
+        && job.get('expiresAt', null) is timestamp
+        && job.expiresAt > request.time
+        && next.status == 'taken'
+        && next.riderId is string
+        && agreedFare is int
+        && agreedFare >= 1
+        && agreedFare <= 50000
+        && next.get('riderEarning', null) is int
+        && next.riderEarning == math.round(agreedFare * 0.8)
+        && next.takenAt == request.time
+        && next.diff(job).affectedKeys().hasOnly([
+             'status', 'riderId', 'agreedFare', 'riderEarning', 'takenAt'])
+        && offer != null
+        && offer.data.shipmentId == jobId
+        && offer.data.customerId == request.auth.uid
+        && offer.data.riderId == next.riderId
+        && offer.data.get('status', 'pending') == 'pending'
+        && offerFare(offer.data) is int
+        && offerFare(offer.data) == agreedFare
+        && rider != null
+        && rider.data.role == 'rider'
+        && rider.data.get('isOnline', false) == true
+        && rider.data.get('deleting', false) == false
+        && rider.data.get('activeJobId', null) == jobId
+        && application != null
+        && application.data.status == 'approved'
+        && shipment != null
+        && shipment.data.customerId == request.auth.uid
+        && shipment.data.status == 'assigned'
+        && shipment.data.riderId == next.riderId
+        && shipment.data.get('price', null) is int
+        && shipment.data.price == agreedFare
+        && assignedEvent;
+    }
+
+    function offerAssignmentMatchesShipment(shipmentId, shipment) {
+      let job = getAfter(/databases/$(database)/documents/jobs/$(shipmentId));
+      return job != null
+        && job.data.customerId == request.auth.uid
+        && job.data.status == 'taken'
+        && job.data.riderId == shipment.riderId
+        && job.data.get('takenAt', null) == request.time
+        && job.data.get('fareOffersEnabled', false) == true
+        && job.data.get('agreedFare', null) is int
+        && job.data.agreedFare >= 1
+        && job.data.agreedFare <= 50000
+        && shipment.price is int
+        && shipment.price == job.data.agreedFare;
+    }
+
+    function assignedEventAllowed(shipmentId, eventId) {
+      let after = getAfter(/databases/$(database)/documents/shipments/$(shipmentId));
+      return after != null
+        && after.data.status == 'assigned'
+        && (after.data.riderId == request.auth.uid
+            || (eventId == 'assigned'
+                && after.data.customerId == request.auth.uid
+                && offerAssignmentMatchesShipment(shipmentId, after.data)));
     }
 
     // Rating: shipment delivered ho, isi customer ki, isi rider ki
@@ -391,6 +517,29 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/ratings/$(n.shipmentId))
         && r.customerId == request.auth.uid
         && n.userId == r.riderId;
+    }
+
+    // Customer ne offer accept kiya: rider ko fixed text notification.
+    function offerAcceptedNotifOk(notifId, n) {
+      let j = getAfter(/databases/$(database)/documents/jobs/$(n.shipmentId));
+      return n.kind == 'offer_accepted'
+        && notifId == n.shipmentId + '_offer_accepted'
+        && n.title == 'Offer accepted'
+        && n.body == 'Your offer was accepted'
+        && j != null
+        && j.data.customerId == request.auth.uid
+        && j.data.status == 'taken'
+        && j.data.riderId == n.userId
+        && j.data.get('takenAt', null) == request.time
+        && j.data.get('fareOffersEnabled', false) == true;
+    }
+
+    // Earnings job ke assigned fare aur earning se exactly match karein.
+    function earningMatchesJob(jobId, earning) {
+      let job = get(/databases/$(database)/documents/jobs/$(jobId)).data;
+      return earning.amount == job.riderEarning
+        && earning.price is int
+        && earning.price == job.get('agreedFare', job.price);
     }
 
     // ===================== users =====================
@@ -459,6 +608,17 @@ service cloud.firestore {
             || (resource.data.get('activeJobId', null) is string
                 && request.resource.data.get('activeJobId', null) == null
                 && riderMovedAfter(resource.data.activeJobId, 'delivered')));
+
+      // Customer ne offer choose kiya: sirf rider ka activeJobId, null se job par.
+      allow update: if signedIn()
+        && request.auth.uid != uid
+        && resource.data.uid == uid
+        && resource.data.role == 'rider'
+        && validUserProfile(request.resource.data, uid)
+        && changedKeys().hasOnly(['activeJobId'])
+        && resource.data.get('activeJobId', null) == null
+        && request.resource.data.get('activeJobId', null) is string
+        && customerAssignedJobTo(request.resource.data.activeJobId, uid);
 
       allow delete: if signedIn()
         && request.auth.uid == uid
@@ -611,6 +771,19 @@ service cloud.firestore {
         && request.resource.data.assignedAt == request.time
         && jobTakenBy(shipmentId, request.auth.uid);
 
+      // Customer ne offer choose kiya: created se assigned, agreed fare par.
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.riderId == null
+        && resource.data.status == 'created'
+        && resource.data.get('fareOffersEnabled', false) == true
+        && request.resource.data.status == 'assigned'
+        && request.resource.data.riderId is string
+        && request.resource.data.assignedAt == request.time
+        && changedKeys().hasOnly(['status', 'riderId', 'price', 'assignedAt'])
+        && offerAssignmentMatchesShipment(shipmentId, request.resource.data)
+        && profileAcceptsNewData(request.auth.uid);
+
       // Rider status aage badhata hai: assigned -> picked_up -> in_transit
       allow update: if signedIn()
         && resource.data.riderId == request.auth.uid
@@ -646,18 +819,18 @@ service cloud.firestore {
         allow read: if signedIn() && canViewShipment(shipmentId);
 
         allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
+          && request.resource.data.status == 'assigned'
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time
+          && assignedEventAllowed(shipmentId, eventId);
+
+        allow create: if signedIn()
           && willOwnShipment(shipmentId)
           && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
           && request.resource.data.status == 'created'
           && request.resource.data.by == request.auth.uid
           && request.resource.data.at == request.time;
-
-        allow create: if signedIn()
-          && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
-          && request.resource.data.status == 'assigned'
-          && request.resource.data.by == request.auth.uid
-          && request.resource.data.at == request.time
-          && riderAssignedAfter(shipmentId);
 
         allow create: if signedIn()
           && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
@@ -795,6 +968,12 @@ service cloud.firestore {
         && changedKeys().hasOnly(['status', 'cancelledAt', 'cancelReason'])
         && shipmentCancelledByCustomerAfter(jobId);
 
+      // Customer chooses one pending offer for this open job.
+      allow update: if signedIn()
+        && resource.data.get('fareOffersEnabled', false) == true
+        && request.resource.data.riderId is string
+        && canChooseOffer(jobId, request.resource.data);
+
       allow update: if signedIn()
         && resource.data.status == 'open'
         && resource.data.get('fareOffersEnabled', false) == false
@@ -820,10 +999,38 @@ service cloud.firestore {
         && (resource.data.customerId == request.auth.uid
             || resource.data.riderId == request.auth.uid);
 
-      allow create: if canWriteFareOffer(offerId);
+      allow create: if canWriteFareOffer(offerId)
+        && request.resource.data.createdAt == request.time;
+
+      // Customer choose batch: pending -> accepted, with the taken job.
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.shipmentId is string
+        && resource.data.riderId is string
+        && offerFare(resource.data) is int
+        && resource.data.get('status', 'pending') == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.acceptedAt == request.time
+        && changedKeys().hasOnly(['status', 'acceptedAt'])
+        && fareOfferCanBeAccepted(resource.data);
+
+      // Rider can only withdraw while the job is still open.
+      allow update: if signedIn()
+        && verifiedEmail()
+        && resource.data.shipmentId is string
+        && resource.data.riderId == request.auth.uid
+        && resource.data.get('status', 'pending') == 'pending'
+        && request.resource.data.status == 'withdrawn'
+        && changedKeys().hasOnly(['status'])
+        && fareOfferJobIsOpen(resource.data);
+
+      // Rider can send or edit an offer only while the job is open.
       allow update: if canWriteFareOffer(offerId)
         && resource.data.riderId == request.auth.uid
-        && changedKeys().hasOnly(['amount', 'pickupDistanceKm', 'updatedAt']);
+        && resource.data.get('status', 'pending') in ['pending', 'withdrawn']
+        && changedKeys().hasOnly([
+             'amount', 'fare', 'pickupDistanceKm', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.createdAt == resource.data.get('createdAt', request.time);
 
       allow delete: if signedIn()
         && (resource.data.customerId == request.auth.uid
@@ -841,8 +1048,7 @@ service cloud.firestore {
         && request.resource.data.riderId == request.auth.uid
         && profileAcceptsNewData(request.auth.uid)
         && request.resource.data.jobId == jobId
-        && request.resource.data.amount == get(/databases/$(database)/documents/jobs/$(jobId)).data.riderEarning
-        && request.resource.data.price == get(/databases/$(database)/documents/jobs/$(jobId)).data.price
+        && earningMatchesJob(jobId, request.resource.data)
         && request.resource.data.deliveredAt == request.time
         && riderMovedAfter(jobId, 'delivered');
 
@@ -911,7 +1117,8 @@ service cloud.firestore {
              ['userId', 'kind', 'title', 'body', 'shipmentId', 'read', 'createdAt'])
         && request.resource.data.read == false
         && request.resource.data.createdAt == request.time
-        && (statusNotifOk(notifId, request.resource.data)
+        && (offerAcceptedNotifOk(notifId, request.resource.data)
+            || statusNotifOk(notifId, request.resource.data)
             || ratingNotifOk(notifId, request.resource.data));
 
       allow update: if signedIn()

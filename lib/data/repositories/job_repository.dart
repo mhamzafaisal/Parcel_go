@@ -48,6 +48,15 @@ class JobRepository {
         );
   }
 
+  /// Ek job ka live state. Rules deny this once another rider takes it or it is
+  /// cancelled; an assigned rider can still read their own taken job.
+  Stream<Job?> watchJob(String jobId) {
+    return _col
+        .doc(jobId)
+        .snapshots()
+        .map((doc) => doc.exists ? Job.fromDoc(doc) : null);
+  }
+
   /// Transaction: ya to sab kuch hota hai, ya kuch bhi nahi.
   /// Do riders ek saath accept karein to doosre ko JobError.taken milta hai.
   Future<void> acceptJob({required String jobId, required String riderId}) {

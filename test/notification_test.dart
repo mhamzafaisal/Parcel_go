@@ -5,14 +5,25 @@ import 'package:parcel_go/data/models/shipment.dart';
 void main() {
   test('status titles match the wording the rules expect', () {
     expect(statusNotificationTitle(ShipmentStatus.assigned), 'Rider assigned');
-    expect(statusNotificationTitle(ShipmentStatus.pickedUp), 'Parcel picked up');
-    expect(statusNotificationTitle(ShipmentStatus.inTransit), 'Parcel on the way');
-    expect(statusNotificationTitle(ShipmentStatus.delivered), 'Parcel delivered');
+    expect(
+      statusNotificationTitle(ShipmentStatus.pickedUp),
+      'Parcel picked up',
+    );
+    expect(
+      statusNotificationTitle(ShipmentStatus.inTransit),
+      'Parcel on the way',
+    );
+    expect(
+      statusNotificationTitle(ShipmentStatus.delivered),
+      'Parcel delivered',
+    );
   });
 
   test('status notification has a fixed id, body and recipient', () {
-    expect(statusNotificationId('PGABC2345', ShipmentStatus.pickedUp),
-        'PGABC2345_picked_up');
+    expect(
+      statusNotificationId('PGABC2345', ShipmentStatus.pickedUp),
+      'PGABC2345_picked_up',
+    );
     final data = statusNotificationData(
       userId: 'customer1',
       shipmentId: 'PGABC2345',
@@ -27,11 +38,30 @@ void main() {
 
   test('rating notification goes to the rider with fixed text', () {
     expect(ratingNotificationId('PGABC2345'), 'PGABC2345_rating');
-    final data =
-        ratingNotificationData(userId: 'rider1', shipmentId: 'PGABC2345');
+    final data = ratingNotificationData(
+      userId: 'rider1',
+      shipmentId: 'PGABC2345',
+    );
     expect(data['userId'], 'rider1');
     expect(data['kind'], 'rating');
     expect(data['title'], 'New rating');
     expect(data['body'], 'You received a new rating');
+  });
+
+  test('offer accepted notification has a fixed id, text and recipient', () {
+    expect(
+      offerAcceptedNotificationId('PGABC2345'),
+      'PGABC2345_offer_accepted',
+    );
+    final data = offerAcceptedNotificationData(
+      userId: 'rider1',
+      shipmentId: 'PGABC2345',
+    );
+    expect(data['userId'], 'rider1');
+    expect(data['kind'], 'offer_accepted');
+    expect(data['title'], 'Offer accepted');
+    expect(data['body'], 'Your offer was accepted');
+    expect(data['shipmentId'], 'PGABC2345');
+    expect(data['read'], false);
   });
 }

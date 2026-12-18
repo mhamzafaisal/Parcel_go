@@ -103,6 +103,26 @@ void main() {
       expect(find.text('No ratings yet'), findsOneWidget);
       expect(find.text('1.2 km to pickup (est.)'), findsOneWidget);
       expect(find.text('2.5 km to pickup (est.)'), findsOneWidget);
+      expect(find.text('Lowest fare'), findsOneWidget);
+      expect(find.text('Best rating'), findsOneWidget);
+      expect(find.text('Choose'), findsNWidgets(2));
+
+      await tester.tap(find.text('Best rating'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Rs 350')).dy,
+        lessThan(tester.getTopLeft(find.text('Rs 290')).dy),
+      );
+
+      await tester.tap(find.text('Choose').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose this rider?'), findsOneWidget);
+      expect(find.text('Rating'), findsOneWidget);
+      expect(find.text('Trips'), findsOneWidget);
+      expect(find.text('Fare'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
 
       offers.add(const [
         firstOffer,

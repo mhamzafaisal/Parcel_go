@@ -320,8 +320,11 @@ class ShipmentRepository {
     Uint8List? proofPhoto,
   }) async {
     final jobSnap = await _db.collection('jobs').doc(shipmentId).get();
-    final earning = (jobSnap.data()?['riderEarning'] as num?)?.toInt();
-    final price = (jobSnap.data()?['price'] as num?)?.toInt();
+    final jobData = jobSnap.data();
+    final earning = (jobData?['riderEarning'] as num?)?.toInt();
+    final price =
+        (jobData?['agreedFare'] as num?)?.toInt() ??
+        (jobData?['price'] as num?)?.toInt();
     if (earning == null || price == null) throw StateError('Job not found');
 
     final ref = _col.doc(shipmentId);

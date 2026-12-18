@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../../core/utils/format.dart';
 import '../../../core/utils/errors.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../data/models/job.dart';
 import '../../../data/models/parcel_options.dart';
 import '../../../data/repositories/job_repository.dart';
 import '../../../data/services/auth_service.dart';
@@ -32,11 +34,64 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
   int _secondsLeft = _totalSeconds;
   Timer? _timer;
   bool _accepting = false;
+  bool _leavingFareJob = false;
+  DateTime? _fareExpiresAt;
 
   @override
   void initState() {
     super.initState();
-    if (widget.nearby.job.fareOffersEnabled) return;
+    if (widget.nearby.job.fareOffersEnabled) {
+      _fareExpiresAt = widget.nearby.job.expiresAt;
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || _leavingFareJob) return;
+        final expiresAt = _fareExpiresAt;
+        if (expiresAt != null && !expiresAt.isAfter(DateTime.now())) {
+          _fareUnavailable('Request expired');
+        }
+      });
+      final uid = ref.read(authServiceProvider).currentUser?.uid;
+      if (uid != null) {
+        final jobId = widget.nearby.job.id;
+        ref.listenManual<AsyncValue<Job?>>(riderJobProvider(jobId), (_, next) {
+          if (!mounted || _leavingFareJob) return;
+          if (next.hasValue) {
+            final live = next.value;
+            if (live == null) {
+              _fareUnavailable('This request is no longer available.');
+              return;
+            }
+            _fareExpiresAt = live.expiresAt;
+            if (live.status != 'open') {
+              if (live.status == 'taken' && live.riderId == uid) {
+                _goToActiveDelivery();
+              } else {
+                _fareUnavailable(
+                  'This request is no longer available. It may have been cancelled or taken by another rider.',
+                );
+              }
+              return;
+            }
+            final expiresAt = _fareExpiresAt;
+            if (expiresAt != null && !expiresAt.isAfter(DateTime.now())) {
+              _fareUnavailable('Request expired');
+            }
+          } else if (next.hasError) {
+            final error = next.error;
+            if (error is FirebaseException &&
+                const {'permission-denied', 'not-found'}.contains(error.code)) {
+              _fareUnavailable(
+                'This request is no longer available. It may have been cancelled or taken by another rider.',
+              );
+            }
+          }
+        });
+        ref.listenManual(riderFareOfferProvider((jobId, uid)), (_, next) {
+          if (!mounted || _leavingFareJob) return;
+          if (next.value?.isAccepted == true) _goToActiveDelivery();
+        });
+      }
+      return;
+    }
     _timer = Timer.periodic(Duration(seconds: 1), (t) {
       if (!mounted || _accepting) return;
       if (_secondsLeft <= 1) {
@@ -71,6 +126,36 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
     _timer?.cancel();
     _dismissJob();
     context.pop();
+  }
+
+  void _goToActiveDelivery() {
+    if (_leavingFareJob) return;
+    _leavingFareJob = true;
+    _timer?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      GoRouter.of(context).go('/rider-home');
+    });
+  }
+
+  void _fareUnavailable(String message) {
+    if (_leavingFareJob) return;
+    _leavingFareJob = true;
+    _timer?.cancel();
+    _dismissJob();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final router = GoRouter.of(context);
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/rider-home');
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    });
   }
 
   Future<void> _accept() async {

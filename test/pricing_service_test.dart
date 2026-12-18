@@ -9,14 +9,13 @@ void main() {
     double kg = 3,
     bool fragile = false,
     DeliverySpeed speed = DeliverySpeed.standard,
-  }) =>
-      PricingService.calculate(
-        straightKm: km,
-        size: size,
-        weightKg: kg,
-        fragile: fragile,
-        speed: speed,
-      );
+  }) => PricingService.calculate(
+    straightKm: km,
+    size: size,
+    weightKg: kg,
+    fragile: fragile,
+    speed: speed,
+  );
 
   test('standard medium parcel, 5 km', () {
     final r = calc();
@@ -59,7 +58,9 @@ void main() {
   });
 
   test('rider earns 80 percent of the price', () {
+    expect(PricingService.riderEarning(400), 320);
     expect(PricingService.riderEarning(290), 232);
     expect(PricingService.riderEarning(150), 120);
+    expect(PricingService.riderEarning(333), 266);
   });
 }

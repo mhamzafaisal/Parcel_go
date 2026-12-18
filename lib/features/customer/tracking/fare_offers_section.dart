@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/utils/errors.dart';
@@ -11,10 +12,12 @@ import '../../../core/widgets/cancel_booking_dialog.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../data/models/fare_offer.dart';
 import '../../../data/models/rating.dart';
+import '../../../data/models/rider_application.dart';
 import '../../../data/models/shipment.dart';
 import '../../../data/repositories/fare_offer_repository.dart';
 import '../../../data/repositories/shipment_repository.dart';
 import '../../../data/services/booking_expiry.dart';
+import '../../../data/services/fare_offer_sorting.dart';
 import '../../auth/auth_providers.dart';
 import '../../rider/verification/rider_verification_providers.dart';
 import 'tracking_providers.dart';
@@ -42,6 +45,8 @@ class _FareOffersSectionState extends ConsumerState<FareOffersSection> {
   bool _cancelling = false;
   bool _autoCancelAttempted = false;
   bool _hadTimeLeft = false;
+  String? _choosingRiderId;
+  OfferSort _sort = OfferSort.lowestFare;
 
   @override
   void initState() {
@@ -114,6 +119,118 @@ class _FareOffersSectionState extends ConsumerState<FareOffersSection> {
       }
     } finally {
       if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
+  Future<bool?> _confirmChoose({
+    required FareOffer offer,
+    required RiderPublicProfile? profile,
+    required RiderStats stats,
+  }) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final photo = profile?.photo;
+        return AlertDialog(
+          title: const Text('Choose this rider?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      foregroundImage: photo == null
+                          ? null
+                          : MemoryImage(photo),
+                      onForegroundImageError: photo == null ? null : (_, _) {},
+                      child: const Icon(Icons.two_wheeler),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        profile?.name ?? 'Rider',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _DialogStat(
+                  label: 'Rating',
+                  value: stats.count == 0 ? 'New' : ratingLabel(stats),
+                ),
+                const SizedBox(height: 8),
+                _DialogStat(label: 'Trips', value: '${stats.count}'),
+                const SizedBox(height: 8),
+                _DialogStat(
+                  label: 'Fare',
+                  value: formatRs(offer.fare),
+                  color: AppColors.green,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'This agreed cash fare replaces the original estimate.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Choose rider'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _chooseOffer({
+    required FareOffer offer,
+    required RiderPublicProfile? profile,
+    required RiderStats stats,
+  }) async {
+    if (_choosingRiderId != null || _cancelling || _extending) return;
+    final confirmed = await _confirmChoose(
+      offer: offer,
+      profile: profile,
+      stats: stats,
+    );
+    if (confirmed != true || !mounted) return;
+
+    final uid = ref.read(authStateProvider).value?.uid;
+    if (uid == null) return;
+    final provider = customerFareOffersProvider(widget.shipmentId);
+    setState(() => _choosingRiderId = offer.riderId);
+
+    try {
+      await ref
+          .read(fareOfferRepositoryProvider)
+          .chooseOffer(
+            shipmentId: widget.shipmentId,
+            customerId: uid,
+            riderId: offer.riderId,
+            agreedFare: offer.fare,
+          );
+      if (mounted) context.go('/track/${widget.shipmentId}');
+    } catch (e) {
+      if (!mounted) return;
+      ref.invalidate(provider);
+      _snack(
+        e is FareOfferException
+            ? e.message
+            : actionError(e, 'Could not choose this offer. Please try again.'),
+      );
+    } finally {
+      if (mounted) setState(() => _choosingRiderId = null);
     }
   }
 
@@ -302,14 +419,43 @@ class _FareOffersSectionState extends ConsumerState<FareOffersSection> {
                     child: Text('Waiting for nearby riders to send offers.'),
                   );
                 }
+                final statsById = <String, RiderStats>{
+                  for (final offer in offers)
+                    offer.riderId:
+                        ref
+                            .watch(publicRiderStatsProvider(offer.riderId))
+                            .value ??
+                        RiderStats.empty,
+                };
+                final sortedOffers = sortFareOffers(offers, statsById, _sort);
+                final busy =
+                    _choosingRiderId != null || _cancelling || _extending;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 8,
                   children: [
-                    for (final offer in offers)
+                    SegmentedButton<OfferSort>(
+                      segments: [
+                        for (final sort in OfferSort.values)
+                          ButtonSegment(value: sort, label: Text(sort.label)),
+                      ],
+                      selected: {_sort},
+                      onSelectionChanged: _choosingRiderId != null
+                          ? null
+                          : (selection) =>
+                                setState(() => _sort = selection.single),
+                    ),
+                    for (final offer in sortedOffers)
                       _FareOfferCard(
                         key: ValueKey(offer.riderId),
                         offer: offer,
+                        choosing: _choosingRiderId == offer.riderId,
+                        chooseEnabled: !busy,
+                        onChoose: (profile, stats) => _chooseOffer(
+                          offer: offer,
+                          profile: profile,
+                          stats: stats,
+                        ),
                       ),
                   ],
                 );
@@ -322,19 +468,28 @@ class _FareOffersSectionState extends ConsumerState<FareOffersSection> {
 
 class _FareOfferCard extends ConsumerWidget {
   final FareOffer offer;
-  const _FareOfferCard({super.key, required this.offer});
+  final bool choosing;
+  final bool chooseEnabled;
+  final void Function(RiderPublicProfile? profile, RiderStats stats) onChoose;
+
+  const _FareOfferCard({
+    super.key,
+    required this.offer,
+    required this.choosing,
+    required this.chooseEnabled,
+    required this.onChoose,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(riderPublicProfileProvider(offer.riderId)).value;
-    final rating = ref
-        .watch(publicRiderStatsProvider(offer.riderId))
-        .when(
-          data: (stats) =>
-              stats.count == 0 ? 'No ratings yet' : ratingLabel(stats),
-          loading: () => 'Loading rating…',
-          error: (_, _) => 'Rating unavailable',
-        );
+    final statsAsync = ref.watch(publicRiderStatsProvider(offer.riderId));
+    final stats = statsAsync.value ?? RiderStats.empty;
+    final rating = statsAsync.when(
+      data: (value) => value.count == 0 ? 'No ratings yet' : ratingLabel(value),
+      loading: () => 'Loading rating...',
+      error: (_, _) => 'Rating unavailable',
+    );
     final theme = Theme.of(context);
     return AppCard(
       child: Column(
@@ -381,8 +536,39 @@ class _FareOfferCard extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          PrimaryButton(
+            label: choosing ? 'Choosing...' : 'Choose',
+            icon: Icons.check_circle_outline,
+            isLoading: choosing,
+            onPressed: chooseEnabled ? () => onChoose(profile, stats) : null,
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _DialogStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? color;
+
+  const _DialogStat({required this.label, required this.value, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+        Text(
+          value,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(color: color),
+        ),
+      ],
     );
   }
 }

@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/app_user.dart';
+import '../../../data/models/fare_offer.dart';
 import '../../../data/models/job.dart';
 import '../../../data/models/shipment.dart';
+import '../../../data/repositories/fare_offer_repository.dart';
 import '../../../data/repositories/job_repository.dart';
 import '../../../data/repositories/shipment_repository.dart';
 import '../../../data/services/booking_expiry.dart';
@@ -56,4 +58,20 @@ final activeShipmentProvider = StreamProvider<Shipment?>((ref) {
   final id = ref.watch(appUserProvider.select((a) => a.value?.activeJobId));
   if (id == null) return Stream.value(null);
   return ref.watch(shipmentRepositoryProvider).watchShipment(id);
+});
+
+/// Rider ki is job par offer (pending, accepted ya withdrawn).
+final riderFareOfferProvider = StreamProvider.autoDispose
+    .family<FareOffer?, (String, String)>((ref, key) {
+      return ref
+          .watch(fareOfferRepositoryProvider)
+          .watchRiderOffer(key.$1, key.$2);
+    });
+
+/// Is rider ki nazar mein ek job ka live state. Closed/other-rider jobs error.
+final riderJobProvider = StreamProvider.autoDispose.family<Job?, String>((
+  ref,
+  id,
+) {
+  return ref.watch(jobRepositoryProvider).watchJob(id);
 });

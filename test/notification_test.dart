@@ -64,4 +64,35 @@ void main() {
     expect(data['shipmentId'], 'PGABC2345');
     expect(data['read'], false);
   });
+
+  test('new offer notification goes to the customer with fixed text', () {
+    expect(
+      newOfferNotificationId('PGABC2345', 'rider1'),
+      'PGABC2345_offer_rider1',
+    );
+    final data = newOfferNotificationData(
+      userId: 'customer1',
+      shipmentId: 'PGABC2345',
+    );
+    expect(data['userId'], 'customer1');
+    expect(data['kind'], 'new_offer');
+    expect(data['title'], 'New offer');
+    expect(data['body'], 'New offer received');
+    expect(data['shipmentId'], 'PGABC2345');
+    expect(data['read'], false);
+  });
+
+  test('booking cancelled notification goes to the rider with fixed text', () {
+    expect(bookingCancelledNotificationId('PGABC2345'), 'PGABC2345_cancelled');
+    final data = bookingCancelledNotificationData(
+      userId: 'rider1',
+      shipmentId: 'PGABC2345',
+    );
+    expect(data['userId'], 'rider1');
+    expect(data['kind'], 'booking_cancelled');
+    expect(data['title'], 'Booking cancelled');
+    expect(data['body'], 'Tracking ID PGABC2345');
+    expect(data['shipmentId'], 'PGABC2345');
+    expect(data['read'], false);
+  });
 }

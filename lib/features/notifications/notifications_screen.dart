@@ -25,6 +25,12 @@ class NotificationsScreen extends ConsumerWidget {
         return Icons.check_circle_outline;
       case 'rating':
         return Icons.star_outline_rounded;
+      case 'new_offer':
+        return Icons.local_offer_outlined;
+      case 'offer_accepted':
+        return Icons.check_circle_outline;
+      case 'booking_cancelled':
+        return Icons.cancel_outlined;
       default:
         return Icons.notifications_none;
     }

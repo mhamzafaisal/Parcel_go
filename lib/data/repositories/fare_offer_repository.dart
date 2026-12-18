@@ -123,6 +123,17 @@ class FareOfferRepository {
               'createdAt': FieldValue.serverTimestamp(),
             'updatedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
+          if (!existingOffer.exists) {
+            tx.set(
+              _db
+                  .collection('notifications')
+                  .doc(newOfferNotificationId(shipmentId, riderId)),
+              newOfferNotificationData(
+                userId: job.customerId,
+                shipmentId: shipmentId,
+              ),
+            );
+          }
         })
         .timeout(const Duration(seconds: 20));
   }

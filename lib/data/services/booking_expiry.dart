@@ -14,5 +14,6 @@ Duration? remaining(DateTime? expiresAt, DateTime now) {
 bool canExtend(int extensions) => extensions < maxBookingExtensions;
 
 bool canCancel(String status, String? riderId) {
-  return status == 'created' && riderId == null;
+  return status == 'created' && riderId == null ||
+      status == 'assigned' && riderId != null;
 }

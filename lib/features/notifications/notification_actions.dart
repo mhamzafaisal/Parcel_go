@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../app/router.dart';
 import '../../data/models/app_notification.dart';
 import '../../data/repositories/notification_repository.dart';
@@ -13,9 +14,15 @@ void openNotification(WidgetRef ref, AppNotification n) {
         .catchError((Object e) => debugPrint('Mark read failed: $e'));
   }
   final router = ref.read(routerProvider);
-  if (n.kind == 'rating') {
-    router.go('/rider-profile');
-  } else {
-    router.push('/track/${n.shipmentId}');
+  switch (n.kind) {
+    case 'rating':
+      router.go('/rider-profile');
+    case 'offer_accepted':
+      router.push('/rider-delivery');
+    case 'booking_cancelled':
+      router.go('/rider-home');
+    case 'new_offer':
+    default:
+      router.push('/track/${n.shipmentId}');
   }
 }

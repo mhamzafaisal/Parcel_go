@@ -243,21 +243,62 @@ class ShipmentRepository {
 
     final jobRef = _db.collection('jobs').doc(shipmentId);
     final shipmentRef = _col.doc(shipmentId);
+    final shipmentSnap = await shipmentRef.get().timeout(
+      const Duration(seconds: 20),
+    );
+    final shipmentData = shipmentSnap.data();
+    final riderId = shipmentData?['riderId'] as String?;
     final batch = _db.batch();
+    final timestamp = FieldValue.serverTimestamp();
+
+    if (shipmentData?['status'] == ShipmentStatus.assigned.value) {
+      if (reason != 'customer' || riderId == null) {
+        throw StateError(
+          'Assigned bookings can only be cancelled by the customer.',
+        );
+      }
+      batch.update(jobRef, {
+        'status': 'cancelled',
+        'cancelledAt': timestamp,
+        'cancelReason': 'customer',
+      });
+      batch.update(shipmentRef, {
+        'status': ShipmentStatus.cancelled.value,
+        'cancelledAt': timestamp,
+        'cancelReason': 'customer',
+      });
+      batch.set(shipmentRef.collection('events').doc('cancelled'), {
+        'status': ShipmentStatus.cancelled.value,
+        'at': timestamp,
+        'by': uid,
+      });
+      batch.update(_db.collection('users').doc(riderId), {'activeJobId': null});
+      batch.set(
+        _db
+            .collection('notifications')
+            .doc(bookingCancelledNotificationId(shipmentId)),
+        bookingCancelledNotificationData(
+          userId: riderId,
+          shipmentId: shipmentId,
+        ),
+      );
+      await batch.commit().timeout(const Duration(seconds: 20));
+      return;
+    }
 
     batch.update(jobRef, {
       'status': 'cancelled',
-      'cancelledAt': FieldValue.serverTimestamp(),
+      'cancelledAt': timestamp,
       'cancelReason': reason,
     });
     batch.update(shipmentRef, {
       'status': ShipmentStatus.cancelled.value,
-      'cancelledAt': FieldValue.serverTimestamp(),
+      'cancelledAt': timestamp,
       'cancelReason': reason,
     });
     batch.set(shipmentRef.collection('events').doc('cancelled'), {
       'status': ShipmentStatus.cancelled.value,
-      'at': FieldValue.serverTimestamp(),
+      'at': timestamp,
       'by': uid,
     });
 

@@ -102,3 +102,36 @@ Map<String, dynamic> offerAcceptedNotificationData({
   'read': false,
   'createdAt': FieldValue.serverTimestamp(),
 };
+
+String newOfferNotificationId(String jobId, String riderId) =>
+    '${jobId}_offer_$riderId';
+
+/// Customer ke liye: rider ne nayi offer bheji
+Map<String, dynamic> newOfferNotificationData({
+  required String userId,
+  required String shipmentId,
+}) => {
+  'userId': userId,
+  'kind': 'new_offer',
+  'title': 'New offer',
+  'body': 'New offer received',
+  'shipmentId': shipmentId,
+  'read': false,
+  'createdAt': FieldValue.serverTimestamp(),
+};
+
+String bookingCancelledNotificationId(String jobId) => '${jobId}_cancelled';
+
+/// Rider ke liye: customer ne assigned booking cancel ki
+Map<String, dynamic> bookingCancelledNotificationData({
+  required String userId,
+  required String shipmentId,
+}) => {
+  'userId': userId,
+  'kind': 'booking_cancelled',
+  'title': 'Booking cancelled',
+  'body': 'Tracking ID $shipmentId',
+  'shipmentId': shipmentId,
+  'read': false,
+  'createdAt': FieldValue.serverTimestamp(),
+};

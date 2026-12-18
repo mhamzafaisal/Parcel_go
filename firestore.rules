@@ -229,11 +229,45 @@ service cloud.firestore {
       return job.status == 'cancelled' && job.customerId == request.auth.uid;
     }
 
+    function customerCancelledJobAfter(jobId) {
+      let job = getAfter(/databases/$(database)/documents/jobs/$(jobId));
+      return job != null
+        && job.data.customerId == request.auth.uid
+        && job.data.status == 'cancelled';
+    }
+
+    function assignedJobCancelledForRiderAfter(jobId, riderId) {
+      let job = getAfter(/databases/$(database)/documents/jobs/$(jobId)).data;
+      return job.customerId == request.auth.uid
+        && job.status == 'cancelled'
+        && job.riderId == riderId
+        && job.get('cancelReason', '') == 'customer'
+        && job.get('cancelledAt', null) == request.time;
+    }
+
     function shipmentCancelledByCustomerAfter(shipmentId) {
       let shipment = getAfter(/databases/$(database)/documents/shipments/$(shipmentId)).data;
       return shipment.status == 'cancelled'
         && shipment.customerId == request.auth.uid
         && shipment.riderId == null;
+    }
+
+    function assignedShipmentCancelledForRiderAfter(shipmentId, riderId) {
+      let shipment = getAfter(/databases/$(database)/documents/shipments/$(shipmentId)).data;
+      return shipment.status == 'cancelled'
+        && shipment.customerId == request.auth.uid
+        && shipment.riderId == riderId
+        && shipment.get('cancelReason', '') == 'customer'
+        && shipment.get('cancelledAt', null) == request.time;
+    }
+
+    function assignedShipmentCancelledByCustomerAfter(shipmentId) {
+      let shipment = getAfter(/databases/$(database)/documents/shipments/$(shipmentId)).data;
+      return shipment.status == 'cancelled'
+        && shipment.customerId == request.auth.uid
+        && shipment.riderId is string
+        && shipment.get('cancelReason', '') == 'customer'
+        && shipment.get('cancelledAt', null) == request.time;
     }
 
     function jobExtensionMatches(jobId, shipment) {
@@ -534,6 +568,38 @@ service cloud.firestore {
         && j.data.get('fareOffersEnabled', false) == true;
     }
 
+    // Rider ne offer bheji: customer ko fixed text notification.
+    function newOfferNotifOk(notifId, n) {
+      let uid = request.auth.uid;
+      let job = getAfter(/databases/$(database)/documents/jobs/$(n.shipmentId));
+      let offer = getAfter(
+        /databases/$(database)/documents/fareOffers/$(n.shipmentId + '_offer_' + uid));
+      return n.kind == 'new_offer'
+        && notifId == n.shipmentId + '_offer_' + uid
+        && n.title == 'New offer'
+        && n.body == 'New offer received'
+        && job != null
+        && job.data.status == 'open'
+        && job.data.get('riderId', null) == null
+        && job.data.get('fareOffersEnabled', false) == true
+        && job.data.customerId == n.userId
+        && offer != null
+        && offer.data.shipmentId == n.shipmentId
+        && offer.data.customerId == n.userId
+        && offer.data.riderId == uid
+        && offer.data.get('status', 'pending') == 'pending'
+        && offer.data.get('createdAt', null) == request.time;
+    }
+
+    // Customer ne assigned booking cancel ki: rider ko fixed text notification.
+    function bookingCancelledNotifOk(notifId, n) {
+      return n.kind == 'booking_cancelled'
+        && notifId == n.shipmentId + '_cancelled'
+        && n.title == 'Booking cancelled'
+        && n.body == 'Tracking ID ' + n.shipmentId
+        && assignedJobCancelledForRiderAfter(n.shipmentId, n.userId);
+    }
+
     // Earnings job ke assigned fare aur earning se exactly match karein.
     function earningMatchesJob(jobId, earning) {
       let job = get(/databases/$(database)/documents/jobs/$(jobId)).data;
@@ -619,6 +685,17 @@ service cloud.firestore {
         && resource.data.get('activeJobId', null) == null
         && request.resource.data.get('activeJobId', null) is string
         && customerAssignedJobTo(request.resource.data.activeJobId, uid);
+
+      // Customer cancelled the assigned booking: clear only that rider's job.
+      allow update: if signedIn()
+        && request.auth.uid != uid
+        && resource.data.uid == uid
+        && resource.data.role == 'rider'
+        && validUserProfile(request.resource.data, uid)
+        && changedKeys().hasOnly(['activeJobId'])
+        && resource.data.get('activeJobId', null) is string
+        && request.resource.data.get('activeJobId', null) == null
+        && customerCancelledJobAfter(resource.data.activeJobId);
 
       allow delete: if signedIn()
         && request.auth.uid == uid
@@ -757,6 +834,18 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/shipments/$(shipmentId)/events/cancelled)
         && jobCancelledAfter(shipmentId);
 
+      // Customer cancels an assigned booking before pickup.
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'assigned'
+        && resource.data.riderId is string
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelReason == 'customer'
+        && request.resource.data.cancelledAt == request.time
+        && changedKeys().hasOnly(['status', 'cancelledAt', 'cancelReason'])
+        && existsAfter(/databases/$(database)/documents/shipments/$(shipmentId)/events/cancelled)
+        && assignedJobCancelledForRiderAfter(shipmentId, resource.data.riderId);
+
       // Rider job accept karta hai: created se assigned, sirf apne naam
       allow update: if signedIn()
         && resource.data.riderId == null
@@ -826,11 +915,11 @@ service cloud.firestore {
           && assignedEventAllowed(shipmentId, eventId);
 
         allow create: if signedIn()
-          && willOwnShipment(shipmentId)
           && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
           && request.resource.data.status == 'created'
           && request.resource.data.by == request.auth.uid
-          && request.resource.data.at == request.time;
+          && request.resource.data.at == request.time
+          && willOwnShipment(shipmentId);
 
         allow create: if signedIn()
           && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
@@ -849,6 +938,14 @@ service cloud.firestore {
           && request.resource.data.code is string
           && request.resource.data.code == get(/databases/$(database)/documents/shipments/$(shipmentId)/secret/otp).data.code
           && riderMovedAfter(shipmentId, 'delivered');
+
+        allow create: if signedIn()
+          && eventId == 'cancelled'
+          && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time
+          && assignedShipmentCancelledByCustomerAfter(shipmentId);
 
         allow create: if signedIn()
           && eventId == 'cancelled'
@@ -968,8 +1065,21 @@ service cloud.firestore {
         && changedKeys().hasOnly(['status', 'cancelledAt', 'cancelReason'])
         && shipmentCancelledByCustomerAfter(jobId);
 
+      // Customer cancels an assigned job together with its shipment and event.
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'taken'
+        && resource.data.riderId is string
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelReason == 'customer'
+        && request.resource.data.cancelledAt == request.time
+        && changedKeys().hasOnly(['status', 'cancelledAt', 'cancelReason'])
+        && assignedShipmentCancelledForRiderAfter(jobId, resource.data.riderId);
+
       // Customer chooses one pending offer for this open job.
       allow update: if signedIn()
+        && resource.data.status == 'open'
+        && resource.data.riderId == null
         && resource.data.get('fareOffersEnabled', false) == true
         && request.resource.data.riderId is string
         && canChooseOffer(jobId, request.resource.data);
@@ -1117,9 +1227,16 @@ service cloud.firestore {
              ['userId', 'kind', 'title', 'body', 'shipmentId', 'read', 'createdAt'])
         && request.resource.data.read == false
         && request.resource.data.createdAt == request.time
-        && (offerAcceptedNotifOk(notifId, request.resource.data)
-            || statusNotifOk(notifId, request.resource.data)
-            || ratingNotifOk(notifId, request.resource.data));
+        && ((request.resource.data.kind == 'new_offer'
+              && newOfferNotifOk(notifId, request.resource.data))
+            || (request.resource.data.kind == 'offer_accepted'
+              && offerAcceptedNotifOk(notifId, request.resource.data))
+            || (request.resource.data.kind == 'booking_cancelled'
+              && bookingCancelledNotifOk(notifId, request.resource.data))
+            || (request.resource.data.kind in ['assigned', 'picked_up', 'in_transit', 'delivered']
+              && statusNotifOk(notifId, request.resource.data))
+            || (request.resource.data.kind == 'rating'
+              && ratingNotifOk(notifId, request.resource.data)));
 
       allow update: if signedIn()
         && resource.data.userId == request.auth.uid

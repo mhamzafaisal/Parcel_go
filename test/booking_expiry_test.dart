@@ -34,10 +34,14 @@ void main() {
     expect(canExtend(3), isFalse);
   });
 
-  test('only an unassigned created booking can be cancelled', () {
+  test('customer can cancel created or assigned bookings before pickup', () {
     expect(canCancel('created', null), isTrue);
     expect(canCancel('created', 'rider-1'), isFalse);
+    expect(canCancel('assigned', 'rider-1'), isTrue);
     expect(canCancel('assigned', null), isFalse);
+    expect(canCancel('picked_up', 'rider-1'), isFalse);
+    expect(canCancel('in_transit', 'rider-1'), isFalse);
+    expect(canCancel('delivered', 'rider-1'), isFalse);
     expect(canCancel('cancelled', null), isFalse);
   });
 }

@@ -687,50 +687,89 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       );
     }
 
+    Widget withCancelButton(Widget card) {
+      if (!canCancel(s.status.value, s.riderId)) return card;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          card,
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: _cancelling ? null : () => _cancel(s),
+              icon: _cancelling
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.danger,
+                      ),
+                    )
+                  : const Icon(Icons.cancel_outlined),
+              label: Text(_cancelling ? 'Cancelling...' : 'Cancel booking'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                side: const BorderSide(color: AppColors.danger),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     // Rider raste mein / pickup ki taraf
     if (live == null || roadKm == null || eta == null) {
-      return AppCard(
-        child: Row(
-          children: [
-            SizedBox(
-              height: 20,
-              width: 20,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            SizedBox(width: 12),
-            Expanded(child: Text("Waiting for the rider's location...")),
-          ],
+      return withCancelButton(
+        AppCard(
+          child: Row(
+            children: [
+              SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              SizedBox(width: 12),
+              Expanded(child: Text("Waiting for the rider's location...")),
+            ],
+          ),
         ),
       );
     }
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            toPickup
-                ? 'Rider is heading to the pickup'
-                : 'Your parcel is on the way',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          SizedBox(height: 6),
-          Text(
-            toPickup
-                ? 'About ${roadKm.toStringAsFixed(1)} km from pickup  \u2022  arriving in about ${formatEta(eta)}'
-                : 'About ${roadKm.toStringAsFixed(1)} km away  \u2022  arriving in about ${formatEta(eta)}',
-          ),
-          SizedBox(height: 6),
-          Text(
-            stale
-                ? 'Rider location last updated ${timeAgo(live.at, now)}'
-                : 'Updated ${timeAgo(live.at, now)}',
-            style: TextStyle(
-              fontSize: 12,
-              color: stale ? AppColors.danger : context.muted,
+    return withCancelButton(
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              toPickup
+                  ? 'Rider is heading to the pickup'
+                  : 'Your parcel is on the way',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-          ),
-        ],
+            SizedBox(height: 6),
+            Text(
+              toPickup
+                  ? 'About ${roadKm.toStringAsFixed(1)} km from pickup  \u2022  arriving in about ${formatEta(eta)}'
+                  : 'About ${roadKm.toStringAsFixed(1)} km away  \u2022  arriving in about ${formatEta(eta)}',
+            ),
+            SizedBox(height: 6),
+            Text(
+              stale
+                  ? 'Rider location last updated ${timeAgo(live.at, now)}'
+                  : 'Updated ${timeAgo(live.at, now)}',
+              style: TextStyle(
+                fontSize: 12,
+                color: stale ? AppColors.danger : context.muted,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

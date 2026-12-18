@@ -18,13 +18,13 @@ const _steps = [
 ];
 
 int _rank(ShipmentStatus s) => switch (s) {
-      ShipmentStatus.created => 1,
-      ShipmentStatus.assigned => 2,
-      ShipmentStatus.pickedUp => 3,
-      ShipmentStatus.inTransit => 4,
-      ShipmentStatus.delivered => 5,
-      ShipmentStatus.cancelled => 0,
-    };
+  ShipmentStatus.created => 1,
+  ShipmentStatus.assigned => 2,
+  ShipmentStatus.pickedUp => 3,
+  ShipmentStatus.inTransit => 4,
+  ShipmentStatus.delivered => 5,
+  ShipmentStatus.cancelled => 0,
+};
 
 /// Customer ke liye timeline. "Kitna aage badha" status se tay hota hai,
 /// waqt events se aata hai (event na ho to waqt khali rehta hai).
@@ -54,6 +54,16 @@ List<TimelineEntry> buildTimeline(
       state = StepState.upcoming;
     }
     result.add(TimelineEntry(title, at, state));
+  }
+  if (cancelled) {
+    final at = timeOf[ShipmentStatus.cancelled];
+    result.add(
+      TimelineEntry(
+        'Cancelled',
+        at,
+        at == null ? StepState.upcoming : StepState.done,
+      ),
+    );
   }
   return result;
 }

@@ -144,6 +144,16 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    function expiresAtInWindow(expiresAt) {
+      return expiresAt is timestamp
+        && expiresAt == request.time + duration.value(10, 'm');
+    }
+
+    function jobNotExpired(job) {
+      let expiresAt = job.get('expiresAt', null);
+      return expiresAt == null || expiresAt > request.time;
+    }
+
     // Check the state after the write so concurrent bookings cannot add data
     // for a profile that is being removed.
     function profileAcceptsNewData(uid) {
@@ -213,6 +223,27 @@ service cloud.firestore {
       return shipment == null || canDeleteShipment(shipment.data);
     }
 
+    function jobCancelledAfter(jobId) {
+      let job = getAfter(/databases/$(database)/documents/jobs/$(jobId)).data;
+      return job.status == 'cancelled' && job.customerId == request.auth.uid;
+    }
+
+    function shipmentCancelledByCustomerAfter(shipmentId) {
+      let shipment = getAfter(/databases/$(database)/documents/shipments/$(shipmentId)).data;
+      return shipment.status == 'cancelled'
+        && shipment.customerId == request.auth.uid
+        && shipment.riderId == null;
+    }
+
+    function jobExtensionMatches(jobId, shipment) {
+      let job = getAfter(/databases/$(database)/documents/jobs/$(jobId)).data;
+      return job.customerId == request.auth.uid
+        && job.status == 'open'
+        && job.riderId == null
+        && job.get('extensions', 0) == shipment.extensions
+        && job.get('expiresAt', null) == shipment.expiresAt;
+    }
+
     // Isi batch mein ban rahi shipment ka customer
     function willOwnShipment(shipmentId) {
       return getAfter(/databases/$(database)/documents/shipments/$(shipmentId)).data.customerId == request.auth.uid
@@ -251,7 +282,9 @@ service cloud.firestore {
         && s.price == job.price
         && s.get('fareOffersEnabled', false) == job.get('fareOffersEnabled', false)
         && s.pickup == job.pickup
-        && s.drop == job.drop;
+        && s.drop == job.drop
+        && s.get('extensions', 0) == job.get('extensions', 0)
+        && s.get('expiresAt', null) == job.get('expiresAt', null);
     }
 
     function validFareOffer(offerId, offer) {
@@ -269,24 +302,40 @@ service cloud.firestore {
         && offer.updatedAt == request.time;
     }
 
-    function offerRequestIsOpen(offer) {
-      let s = getAfter(/databases/$(database)/documents/shipments/$(offer.shipmentId)).data;
-      let j = getAfter(/databases/$(database)/documents/jobs/$(offer.shipmentId)).data;
-      return s.customerId == offer.customerId && j.customerId == offer.customerId
-        && s.status == 'created' && j.status == 'open'
-        && s.riderId == null && j.riderId == null
-        && s.get('fareOffersEnabled', false) == true
-        && j.get('fareOffersEnabled', false) == true;
+    function offerRequestIsOpen(offer, shipment, job) {
+      return shipment.customerId == offer.customerId && job.customerId == offer.customerId
+        && shipment.status == 'created' && job.status == 'open'
+        && shipment.riderId == null && job.riderId == null
+        && shipment.get('fareOffersEnabled', false) == true
+        && job.get('fareOffersEnabled', false) == true
+        && jobNotExpired(job);
+    }
+
+    function canWriteFareOfferForVerifiedRider(offerId) {
+      let uid = request.auth.uid;
+      let offer = request.resource.data;
+      let rider = getAfter(/databases/$(database)/documents/users/$(uid));
+      let application = get(riderApplicationPath(uid));
+      let shipment = getAfter(/databases/$(database)/documents/shipments/$(offer.shipmentId));
+      let job = getAfter(/databases/$(database)/documents/jobs/$(offer.shipmentId));
+      let customer = getAfter(/databases/$(database)/documents/users/$(offer.customerId));
+      return validFareOffer(offerId, offer)
+        && rider != null
+        && rider.data.role == 'rider'
+        && rider.data.isOnline == true
+        && rider.data.get('deleting', false) == false
+        && rider.data.get('activeJobId', null) == null
+        && application != null
+        && application.data.status == 'approved'
+        && shipment != null
+        && job != null
+        && offerRequestIsOpen(offer, shipment.data, job.data)
+        && customer != null
+        && customer.data.get('deleting', false) == false;
     }
 
     function canWriteFareOffer(offerId) {
-      let offer = request.resource.data;
-      return verifiedEmail()
-        && validFareOffer(offerId, offer)
-        && riderIsFree()
-        && profileAcceptsNewData(request.auth.uid)
-        && offerRequestIsOpen(offer)
-        && profileAcceptsNewData(offer.customerId);
+      return verifiedEmail() && canWriteFareOfferForVerifiedRider(offerId);
     }
 
     // Rating: shipment delivered ho, isi customer ki, isi rider ki
@@ -491,7 +540,8 @@ service cloud.firestore {
              'trackingId', 'customerId', 'riderId', 'status', 'pickup', 'drop',
              'category', 'size', 'weightKg', 'fragile', 'speed', 'receiverName',
              'receiverPhone', 'notes', 'hasPhoto', 'price', 'etaMinutes',
-             'roadKm', 'priceLines', 'paymentMethod', 'payer', 'createdAt', 'fareOffersEnabled'])
+             'roadKm', 'priceLines', 'paymentMethod', 'payer', 'createdAt',
+             'fareOffersEnabled', 'expiresAt', 'extensions'])
         && request.resource.data.customerId == request.auth.uid
         && profileAcceptsNewData(request.auth.uid)
         && request.resource.data.trackingId == shipmentId
@@ -522,7 +572,30 @@ service cloud.firestore {
         && request.resource.data.drop.address is string
         && request.resource.data.drop.lat is number
         && request.resource.data.drop.lng is number
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.extensions == 0
+        && expiresAtInWindow(request.resource.data.get('expiresAt', null));
+
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'created'
+        && resource.data.riderId == null
+        && changedKeys().hasOnly(['expiresAt', 'extensions'])
+        && resource.data.get('extensions', 0) < 2
+        && request.resource.data.extensions == resource.data.get('extensions', 0) + 1
+        && expiresAtInWindow(request.resource.data.get('expiresAt', null))
+        && jobExtensionMatches(shipmentId, request.resource.data);
+
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'created'
+        && resource.data.riderId == null
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelReason in ['customer', 'expired']
+        && request.resource.data.cancelledAt == request.time
+        && changedKeys().hasOnly(['status', 'cancelledAt', 'cancelReason'])
+        && existsAfter(/databases/$(database)/documents/shipments/$(shipmentId)/events/cancelled)
+        && jobCancelledAfter(shipmentId);
 
       // Rider job accept karta hai: created se assigned, sirf apne naam
       allow update: if signedIn()
@@ -604,6 +677,14 @@ service cloud.firestore {
           && request.resource.data.code == get(/databases/$(database)/documents/shipments/$(shipmentId)/secret/otp).data.code
           && riderMovedAfter(shipmentId, 'delivered');
 
+        allow create: if signedIn()
+          && eventId == 'cancelled'
+          && request.resource.data.keys().hasOnly(['status', 'at', 'by'])
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time
+          && shipmentCancelledByCustomerAfter(shipmentId);
+
         allow update: if false;
         allow delete: if signedIn() && isDeleting() && canDeleteShipmentRecord(shipmentId);
       }
@@ -679,7 +760,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'trackingId', 'customerId', 'status', 'riderId', 'pickup', 'drop',
              'category', 'size', 'weightKg', 'fragile', 'speed', 'price',
-             'riderEarning', 'roadKm', 'createdAt', 'fareOffersEnabled'])
+             'riderEarning', 'roadKm', 'createdAt', 'fareOffersEnabled',
+             'expiresAt', 'extensions'])
         && request.resource.data.trackingId == jobId
         && request.resource.data.customerId == request.auth.uid
         && profileAcceptsNewData(request.auth.uid)
@@ -689,7 +771,29 @@ service cloud.firestore {
         && request.resource.data.riderEarning is int
         && request.resource.data.riderEarning >= 0
         && request.resource.data.riderEarning <= request.resource.data.price
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.extensions == 0
+        && expiresAtInWindow(request.resource.data.get('expiresAt', null));
+
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'open'
+        && resource.data.riderId == null
+        && changedKeys().hasOnly(['expiresAt', 'extensions'])
+        && resource.data.get('extensions', 0) < 2
+        && request.resource.data.extensions is int
+        && request.resource.data.extensions == resource.data.get('extensions', 0) + 1
+        && expiresAtInWindow(request.resource.data.get('expiresAt', null));
+
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'open'
+        && resource.data.riderId == null
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelReason in ['customer', 'expired']
+        && request.resource.data.cancelledAt == request.time
+        && changedKeys().hasOnly(['status', 'cancelledAt', 'cancelReason'])
+        && shipmentCancelledByCustomerAfter(jobId);
 
       allow update: if signedIn()
         && resource.data.status == 'open'

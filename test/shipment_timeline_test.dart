@@ -4,8 +4,7 @@ import 'package:parcel_go/data/models/shipment.dart';
 import 'package:parcel_go/data/models/shipment_event.dart';
 import 'package:parcel_go/data/models/shipment_timeline.dart';
 
-List<StepState> states(List<TimelineEntry> t) =>
-    t.map((e) => e.state).toList();
+List<StepState> states(List<TimelineEntry> t) => t.map((e) => e.state).toList();
 
 void main() {
   final t1 = DateTime(2026, 11, 8, 10, 0);
@@ -66,6 +65,24 @@ void main() {
       StepState.upcoming,
       StepState.upcoming,
       StepState.upcoming,
+      StepState.upcoming,
     ]);
+  });
+
+  test('cancelled event is shown as the final timeline entry', () {
+    final t = buildTimeline(ShipmentStatus.cancelled, [
+      ShipmentEvent(status: ShipmentStatus.created, at: t1),
+      ShipmentEvent(status: ShipmentStatus.cancelled, at: t2),
+    ]);
+    expect(states(t), [
+      StepState.done,
+      StepState.upcoming,
+      StepState.upcoming,
+      StepState.upcoming,
+      StepState.upcoming,
+      StepState.done,
+    ]);
+    expect(t.last.title, 'Cancelled');
+    expect(t.last.at, t2);
   });
 }

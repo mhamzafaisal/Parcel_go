@@ -10,6 +10,7 @@ import '../models/shipment.dart';
 import '../services/pricing_service.dart';
 import '../models/shipment_event.dart';
 import '../models/app_notification.dart';
+import '../services/booking_expiry.dart';
 
 final shipmentRepositoryProvider = Provider<ShipmentRepository>(
   (ref) => ShipmentRepository(),
@@ -106,6 +107,7 @@ class ShipmentRepository {
       final trackingId = generateTrackingId();
       final ref = _col.doc(trackingId);
       final batch = _db.batch();
+      final expiresAt = Timestamp.fromDate(DateTime.now().add(bookingWindow));
 
       batch.set(ref, {
         'trackingId': trackingId,
@@ -133,6 +135,8 @@ class ShipmentRepository {
         'paymentMethod': 'cash',
         'payer': payer.value,
         'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': expiresAt,
+        'extensions': 0,
       });
 
       // Riders ke liye chhota public job (receiver ki details ke baghair)
@@ -153,6 +157,8 @@ class ShipmentRepository {
         'riderEarning': PricingService.riderEarning(price.total),
         'roadKm': double.parse(price.roadKm.toStringAsFixed(1)),
         'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': expiresAt,
+        'extensions': 0,
       });
 
       batch.set(ref.collection('events').doc(), {
@@ -180,6 +186,82 @@ class ShipmentRepository {
       }
     }
     throw lastError!;
+  }
+
+  Future<void> extendBooking({
+    required String shipmentId,
+    required String uid,
+  }) {
+    final shipmentRef = _col.doc(shipmentId);
+    final jobRef = _db.collection('jobs').doc(shipmentId);
+
+    return _db
+        .runTransaction((tx) async {
+          final shipmentSnap = await tx.get(shipmentRef);
+          final jobSnap = await tx.get(jobRef);
+          final shipment = shipmentSnap.data();
+          final job = jobSnap.data();
+          if (shipment == null || job == null) {
+            throw StateError('Booking not found.');
+          }
+
+          final currentExtensions = (job['extensions'] as num?)?.toInt() ?? 0;
+          if (shipment['customerId'] != uid ||
+              shipment['status'] != ShipmentStatus.created.value ||
+              shipment['riderId'] != null ||
+              job['customerId'] != uid ||
+              job['status'] != 'open' ||
+              job['riderId'] != null ||
+              !canExtend(currentExtensions)) {
+            throw StateError('Booking can no longer be extended.');
+          }
+
+          final nextExtensions = currentExtensions + 1;
+          final expiresAt = Timestamp.fromDate(
+            DateTime.now().add(bookingWindow),
+          );
+          tx.update(jobRef, {
+            'expiresAt': expiresAt,
+            'extensions': nextExtensions,
+          });
+          tx.update(shipmentRef, {
+            'expiresAt': expiresAt,
+            'extensions': nextExtensions,
+          });
+        })
+        .timeout(const Duration(seconds: 20));
+  }
+
+  Future<void> cancelBooking({
+    required String shipmentId,
+    required String uid,
+    required String reason,
+  }) async {
+    if (reason != 'customer' && reason != 'expired') {
+      throw ArgumentError.value(reason, 'reason');
+    }
+
+    final jobRef = _db.collection('jobs').doc(shipmentId);
+    final shipmentRef = _col.doc(shipmentId);
+    final batch = _db.batch();
+
+    batch.update(jobRef, {
+      'status': 'cancelled',
+      'cancelledAt': FieldValue.serverTimestamp(),
+      'cancelReason': reason,
+    });
+    batch.update(shipmentRef, {
+      'status': ShipmentStatus.cancelled.value,
+      'cancelledAt': FieldValue.serverTimestamp(),
+      'cancelReason': reason,
+    });
+    batch.set(shipmentRef.collection('events').doc('cancelled'), {
+      'status': ShipmentStatus.cancelled.value,
+      'at': FieldValue.serverTimestamp(),
+      'by': uid,
+    });
+
+    await batch.commit().timeout(const Duration(seconds: 20));
   }
 
   /// Rider ka status badalna: shipment, uska event aur customer ki

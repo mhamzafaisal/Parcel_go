@@ -5,9 +5,11 @@ import '../../data/models/shipment.dart';
 
 class StatusChip extends StatelessWidget {
   final ShipmentStatus status;
-  const StatusChip({super.key, required this.status});
+  final bool expired;
+  const StatusChip({super.key, required this.status, this.expired = false});
 
   Color _color(BuildContext context) {
+    if (expired) return AppColors.danger;
     switch (status) {
       case ShipmentStatus.delivered:
         return AppColors.green;
@@ -30,7 +32,7 @@ class StatusChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        status.label,
+        expired ? 'Expired' : status.label,
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,

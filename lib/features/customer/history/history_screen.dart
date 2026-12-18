@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/utils/errors.dart';
 import '../../../core/utils/format.dart';
+import '../../../core/widgets/cancel_booking_dialog.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/shipment_card.dart';
 import '../../../data/models/shipment.dart';
+import '../../../data/repositories/shipment_repository.dart';
+import '../../../data/services/booking_expiry.dart';
 import '../../../data/services/shipment_filter.dart';
 import '../create_shipment/shipment_draft.dart';
 import '../home/home_providers.dart';
@@ -22,11 +28,52 @@ class HistoryScreen extends ConsumerStatefulWidget {
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _search = TextEditingController();
   HistoryFilter _filter = HistoryFilter.all;
+  Timer? _ticker;
+  String? _cancellingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _cancel(Shipment shipment) async {
+    if (_cancellingId != null) return;
+    setState(() => _cancellingId = shipment.id);
+    try {
+      final ok = await confirmCancelBooking(context);
+      if (!ok || !mounted) return;
+      await ref
+          .read(shipmentRepositoryProvider)
+          .cancelBooking(
+            shipmentId: shipment.id,
+            uid: shipment.customerId,
+            reason: 'customer',
+          );
+    } catch (e) {
+      if (mounted) {
+        _snack(
+          actionError(e, 'Could not cancel this booking. Please try again.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cancellingId = null);
+    }
   }
 
   void _startNewShipment() {
@@ -187,7 +234,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         );
         lastLabel = label;
       }
-      items.add(ShipmentCard(shipment: s));
+      final expired =
+          s.status == ShipmentStatus.created && isExpired(s.expiresAt, now);
+      items.add(
+        ShipmentCard(
+          shipment: s,
+          onCancel: expired ? () => _cancel(s) : null,
+          cancelLoading: _cancellingId == s.id,
+        ),
+      );
       items.add(SizedBox(height: 12));
     }
 

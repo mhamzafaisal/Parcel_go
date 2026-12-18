@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:latlong2/latlong.dart';
+
 import '../services/pricing_service.dart';
 import 'parcel_options.dart';
 
@@ -43,6 +44,8 @@ class Shipment {
   final DeliverySpeed speed;
   final bool hasPhoto;
   final List<PriceLine> priceLines;
+  final DateTime? expiresAt;
+  final int extensions;
 
   const Shipment({
     required this.id,
@@ -68,6 +71,8 @@ class Shipment {
     this.speed = DeliverySpeed.standard,
     this.hasPhoto = false,
     this.priceLines = const [],
+    this.expiresAt,
+    this.extensions = 0,
   });
 
   static LatLng? _point(Map<String, dynamic> m) {
@@ -101,6 +106,7 @@ class Shipment {
     final pickup = d['pickup'] as Map<String, dynamic>? ?? {};
     final drop = d['drop'] as Map<String, dynamic>? ?? {};
     final ts = d['createdAt'];
+    final expires = d['expiresAt'];
     return Shipment(
       id: doc.id,
       trackingId: d['trackingId'] as String? ?? doc.id,
@@ -120,16 +126,23 @@ class Shipment {
       dropPoint: _point(drop),
       payer: _payer(d['payer'] as String?),
       category: ParcelCategory.values.firstWhere(
-          (c) => c.value == d['category'],
-          orElse: () => ParcelCategory.other),
-      size: ParcelSize.values.firstWhere((s) => s.value == d['size'],
-          orElse: () => ParcelSize.small),
+        (c) => c.value == d['category'],
+        orElse: () => ParcelCategory.other,
+      ),
+      size: ParcelSize.values.firstWhere(
+        (s) => s.value == d['size'],
+        orElse: () => ParcelSize.small,
+      ),
       weightKg: (d['weightKg'] as num?)?.toDouble() ?? 0,
       fragile: d['fragile'] as bool? ?? false,
-      speed: DeliverySpeed.values.firstWhere((s) => s.value == d['speed'],
-          orElse: () => DeliverySpeed.standard),
+      speed: DeliverySpeed.values.firstWhere(
+        (s) => s.value == d['speed'],
+        orElse: () => DeliverySpeed.standard,
+      ),
       hasPhoto: d['hasPhoto'] as bool? ?? false,
       priceLines: _lines(d['priceLines']),
+      expiresAt: expires is Timestamp ? expires.toDate() : null,
+      extensions: (d['extensions'] as num?)?.toInt() ?? 0,
     );
   }
 }

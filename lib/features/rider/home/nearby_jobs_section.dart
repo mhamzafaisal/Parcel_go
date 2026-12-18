@@ -11,6 +11,7 @@ import '../../../data/models/app_user.dart';
 import '../../../data/models/parcel_options.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/services/auth_service.dart';
+import '../../../data/services/booking_expiry.dart';
 import '../../../data/services/job_matching.dart';
 import '../../../data/services/location_service.dart';
 import '../../auth/auth_providers.dart';
@@ -28,6 +29,21 @@ class NearbyJobsSection extends ConsumerStatefulWidget {
 class _NearbyJobsSectionState extends ConsumerState<NearbyJobsSection> {
   static const _staleAfter = Duration(minutes: 15);
   bool _refreshing = false;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
 
   void _snack(String message) {
     ScaffoldMessenger.of(context)
@@ -75,6 +91,10 @@ class _NearbyJobsSectionState extends ConsumerState<NearbyJobsSection> {
     final user = ref.watch(appUserProvider).value;
     final jobs = ref.watch(nearbyJobsProvider);
     final stale = _isStale(user);
+    final now = DateTime.now();
+    final visibleJobs = jobs.value
+        ?.where((n) => !isExpired(n.job.expiresAt, now))
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,7 +107,7 @@ class _NearbyJobsSectionState extends ConsumerState<NearbyJobsSection> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
-            if (jobs.hasValue && jobs.value!.isNotEmpty)
+            if (visibleJobs != null && visibleJobs.isNotEmpty)
               Container(
                 margin: EdgeInsets.only(right: 4),
                 padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -96,7 +116,7 @@ class _NearbyJobsSectionState extends ConsumerState<NearbyJobsSection> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  '${jobs.value!.length}',
+                  '${visibleJobs.length}',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: AppColors.green,
@@ -156,7 +176,10 @@ class _NearbyJobsSectionState extends ConsumerState<NearbyJobsSection> {
             ),
           ),
           data: (list) {
-            if (list.isEmpty) {
+            final visible = list
+                .where((n) => !isExpired(n.job.expiresAt, now))
+                .toList();
+            if (visible.isEmpty) {
               return AppCard(
                 child: Row(
                   children: [
@@ -173,7 +196,7 @@ class _NearbyJobsSectionState extends ConsumerState<NearbyJobsSection> {
             }
             return Column(
               children: [
-                for (final n in list) ...[
+                for (final n in visible) ...[
                   _JobCard(
                     nearby: n,
                     onTap: () => context.push('/rider-job-request', extra: n),

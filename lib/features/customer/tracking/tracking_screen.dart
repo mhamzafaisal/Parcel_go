@@ -7,9 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/utils/errors.dart';
 import '../../../core/widgets/themed_tile_layer.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/cancel_booking_dialog.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../data/models/delivery_steps.dart';
@@ -17,6 +19,8 @@ import '../../../data/models/shipment.dart';
 import '../../../data/models/shipment_event.dart';
 import '../../../data/models/shipment_timeline.dart';
 import '../../../data/repositories/live_location_repository.dart';
+import '../../../data/repositories/shipment_repository.dart';
+import '../../../data/services/booking_expiry.dart';
 import '../../../data/services/pricing_service.dart';
 import '../../../data/services/tracking_policy.dart';
 import 'assigned_rider_card.dart';
@@ -36,6 +40,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   final _map = MapController();
   bool _mapReady = false;
   Timer? _ticker;
+  bool _cancelling = false;
 
   @override
   void initState() {
@@ -62,6 +67,32 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   Future<void> _copy(String text, String what) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) _snack('$what copied');
+  }
+
+  Future<void> _cancel(Shipment shipment) async {
+    if (_cancelling || !canCancel(shipment.status.value, shipment.riderId)) {
+      return;
+    }
+    setState(() => _cancelling = true);
+    try {
+      final ok = await confirmCancelBooking(context);
+      if (!ok || !mounted) return;
+      await ref
+          .read(shipmentRepositoryProvider)
+          .cancelBooking(
+            shipmentId: shipment.id,
+            uid: shipment.customerId,
+            reason: 'customer',
+          );
+    } catch (e) {
+      if (mounted) {
+        _snack(
+          actionError(e, 'Could not cancel this booking. Please try again.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
   }
 
   void _showPhoto(Uint8List bytes) {
@@ -575,18 +606,51 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     required DateTime now,
   }) {
     if (s.status == ShipmentStatus.created) {
-      return AppCard(
-        child: Row(
-          children: [
-            Icon(Icons.search, color: AppColors.green),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Looking for a rider near the pickup location. This usually takes a few minutes.',
+      final canCancelNow = canCancel(s.status.value, s.riderId);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Row(
+              children: [
+                Icon(Icons.search, color: AppColors.green),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Looking for a rider near the pickup location. This usually takes a few minutes.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (canCancelNow) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 48,
+              child: OutlinedButton.icon(
+                onPressed: _cancelling ? null : () => _cancel(s),
+                icon: _cancelling
+                    ? SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.danger,
+                        ),
+                      )
+                    : Icon(Icons.cancel_outlined),
+                label: Text(_cancelling ? 'Cancelling...' : 'Cancel booking'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.danger,
+                  side: BorderSide(color: AppColors.danger),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
               ),
             ),
           ],
-        ),
+        ],
       );
     }
     if (s.status == ShipmentStatus.cancelled) {

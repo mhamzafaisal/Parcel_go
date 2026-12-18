@@ -5,6 +5,7 @@ import '../../../data/models/job.dart';
 import '../../../data/models/shipment.dart';
 import '../../../data/repositories/job_repository.dart';
 import '../../../data/repositories/shipment_repository.dart';
+import '../../../data/services/booking_expiry.dart';
 import '../../../data/services/job_matching.dart';
 import '../../auth/auth_providers.dart';
 import '../verification/rider_verification_providers.dart';
@@ -42,7 +43,10 @@ final nearbyJobsProvider = Provider<AsyncValue<List<NearbyJob>>>((ref) {
   final dismissed = ref.watch(dismissedJobsProvider);
   return jobs.whenData((list) {
     if (location == null) return const <NearbyJob>[];
-    final visible = list.where((j) => !dismissed.contains(j.id)).toList();
+    final now = DateTime.now();
+    final visible = list
+        .where((j) => !isExpired(j.expiresAt, now) && !dismissed.contains(j.id))
+        .toList();
     return findNearbyJobs(visible, location);
   });
 });

@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/job.dart';
 import '../models/app_notification.dart';
 import '../models/shipment.dart';
+import '../services/booking_expiry.dart';
 
 final jobRepositoryProvider = Provider<JobRepository>((ref) => JobRepository());
 
@@ -38,15 +40,17 @@ class JobRepository {
         .where('status', isEqualTo: 'open')
         .limit(100)
         .snapshots()
-        .map((snap) => snap.docs.map(Job.fromDoc).toList());
+        .map(
+          (snap) => snap.docs
+              .map(Job.fromDoc)
+              .where((job) => !isExpired(job.expiresAt, DateTime.now()))
+              .toList(),
+        );
   }
 
   /// Transaction: ya to sab kuch hota hai, ya kuch bhi nahi.
   /// Do riders ek saath accept karein to doosre ko JobError.taken milta hai.
-  Future<void> acceptJob({
-    required String jobId,
-    required String riderId,
-  }) {
+  Future<void> acceptJob({required String jobId, required String riderId}) {
     final jobRef = _col.doc(jobId);
     final shipmentRef = _db.collection('shipments').doc(jobId);
     final userRef = _db.collection('users').doc(riderId);

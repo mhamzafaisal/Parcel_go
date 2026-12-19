@@ -388,6 +388,8 @@ service cloud.firestore {
         && shipment != null
         && job != null
         && offerRequestIsOpen(offer, shipment.data, job.data)
+        && offerFare(offer) >= math.ceil(job.data.price * 0.5)
+        && offerFare(offer) <= math.floor(job.data.price * 2)
         && customer != null
         && customer.data.get('deleting', false) == false;
     }
@@ -853,6 +855,7 @@ service cloud.firestore {
         && resource.data.riderId == null
         && resource.data.status == 'created'
         && resource.data.get('fareOffersEnabled', false) == false
+        && jobNotExpired(resource.data)
         && riderApproved(request.auth.uid)
         && profileAcceptsNewData(resource.data.customerId)
         && request.resource.data.status == 'assigned'
@@ -1041,8 +1044,7 @@ service cloud.firestore {
         && request.resource.data.riderId == null
         && shipmentMatchesJob(jobId, request.resource.data)
         && request.resource.data.riderEarning is int
-        && request.resource.data.riderEarning >= 0
-        && request.resource.data.riderEarning <= request.resource.data.price
+        && request.resource.data.riderEarning == math.round(request.resource.data.price * 0.8)
         && request.resource.data.createdAt == request.time
         && request.resource.data.extensions == 0
         && expiresAtInWindow(request.resource.data.get('expiresAt', null));
@@ -1090,6 +1092,7 @@ service cloud.firestore {
         && resource.data.status == 'open'
         && resource.data.get('fareOffersEnabled', false) == false
         && resource.data.riderId == null
+        && jobNotExpired(resource.data)
         && request.resource.data.status == 'taken'
         && request.resource.data.riderId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()

@@ -4,9 +4,14 @@ import 'package:parcel_go/data/models/rating.dart';
 import 'package:parcel_go/data/services/fare_offer_sorting.dart';
 
 void main() {
-  test('fare bounds are shared by offers and customer assignment', () {
-    expect(FareOffer.minFare, 1);
-    expect(FareOffer.maxFare, 50000);
+  test('fare bounds follow ceil half price and floor double price', () {
+    expect(FareOffer.fareBounds(150), (min: 75, max: 300));
+    expect(FareOffer.fareBounds(151), (min: 76, max: 302));
+    expect(FareOffer.fareBounds(290), (min: 145, max: 580));
+  });
+
+  test('fare bounds keep the global 1 to 50000 limits', () {
+    expect(FareOffer.fareBounds(40000), (min: 20000, max: 50000));
     expect(FareOffer.isValidFare(1), isTrue);
     expect(FareOffer.isValidFare(50000), isTrue);
     expect(FareOffer.isValidFare(0), isFalse);

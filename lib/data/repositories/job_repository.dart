@@ -71,6 +71,9 @@ class JobRepository {
       if (data['status'] != 'open' || data['riderId'] != null) {
         throw const JobException(JobError.taken);
       }
+      if (isExpired(Job.fromDoc(job).expiresAt, DateTime.now())) {
+        throw const JobException(JobError.gone);
+      }
       if (data['fareOffersEnabled'] == true) {
         throw const JobException(JobError.requiresOffer);
       }

@@ -65,7 +65,7 @@ class PricingService {
     /// Rider ko price ka kitna hissa milta hai (andaza)
   static const double riderShare = 0.8;
 
-  static int riderEarning(int total) => (total * riderShare).round();
+  static int riderEarning(int total) => (total * 0.8).round();
   static const Map<ParcelSize, int> sizeFees = {
     ParcelSize.small: 0,
     ParcelSize.medium: 50,

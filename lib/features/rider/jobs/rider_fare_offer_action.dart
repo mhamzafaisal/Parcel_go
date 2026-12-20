@@ -13,7 +13,12 @@ import '../home/job_providers.dart';
 
 class RiderFareOfferAction extends ConsumerStatefulWidget {
   final String shipmentId;
-  const RiderFareOfferAction({super.key, required this.shipmentId});
+  final int jobPrice;
+  const RiderFareOfferAction({
+    super.key,
+    required this.shipmentId,
+    required this.jobPrice,
+  });
 
   @override
   ConsumerState<RiderFareOfferAction> createState() =>
@@ -36,6 +41,7 @@ class _RiderFareOfferActionState extends ConsumerState<RiderFareOfferAction> {
       builder: (_) => _FareOfferDialog(
         shipmentId: widget.shipmentId,
         riderId: riderId,
+        jobPrice: widget.jobPrice,
         initialAmount: initialFare,
       ),
     );
@@ -173,11 +179,13 @@ class _RiderFareOfferActionState extends ConsumerState<RiderFareOfferAction> {
 class _FareOfferDialog extends ConsumerStatefulWidget {
   final String shipmentId;
   final String riderId;
+  final int jobPrice;
   final int? initialAmount;
 
   const _FareOfferDialog({
     required this.shipmentId,
     required this.riderId,
+    required this.jobPrice,
     required this.initialAmount,
   });
 
@@ -225,6 +233,7 @@ class _FareOfferDialogState extends ConsumerState<_FareOfferDialog> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.initialAmount != null;
+    final bounds = FareOffer.fareBounds(widget.jobPrice);
     return AlertDialog(
       title: Text(editing ? 'Edit fare offer' : 'Send fare offer'),
       scrollable: true,
@@ -242,8 +251,8 @@ class _FareOfferDialogState extends ConsumerState<_FareOfferDialog> {
               decoration: const InputDecoration(labelText: 'Fare (PKR)'),
               validator: (value) {
                 final fare = int.tryParse(value ?? '');
-                if (fare == null || !FareOffer.isValidFare(fare)) {
-                  return 'Enter an amount from ${FareOffer.minFare} to ${FareOffer.maxFare}.';
+                if (fare == null || fare < bounds.min || fare > bounds.max) {
+                  return 'Enter an amount from ${bounds.min} to ${bounds.max}.';
                 }
                 return null;
               },

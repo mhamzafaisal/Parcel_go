@@ -62,5 +62,9 @@ void main() {
     expect(PricingService.riderEarning(290), 232);
     expect(PricingService.riderEarning(150), 120);
     expect(PricingService.riderEarning(333), 266);
+    expect(PricingService.riderEarning(151), 121);
+    expect(PricingService.riderEarning(153), 122);
+    expect(PricingService.riderEarning(154), 123);
+    expect(PricingService.riderEarning(100001), 80001);
   });
 }

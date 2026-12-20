@@ -5,6 +5,7 @@ import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/fare_offer.dart';
 import '../models/job.dart';
+import '../services/booking_expiry.dart';
 import '../services/job_matching.dart';
 import '../services/pricing_service.dart';
 
@@ -72,11 +73,20 @@ class FareOfferRepository {
           final jobData = jobDoc.data();
           if (jobData == null ||
               jobData['status'] != 'open' ||
-              jobData['fareOffersEnabled'] != true ||
-              Job.fromDoc(jobDoc).expiresAt?.isBefore(DateTime.now()) == true) {
+              jobData['fareOffersEnabled'] != true) {
             throw const FareOfferException(
               'This request is no longer open for offers.',
             );
+          }
+          final job = Job.fromDoc(jobDoc);
+          if (isExpired(job.expiresAt, DateTime.now())) {
+            throw const FareOfferException(
+              'This request is no longer open for offers.',
+            );
+          }
+          final bounds = FareOffer.fareBounds(job.price);
+          if (amount < bounds.min || amount > bounds.max) {
+            throw ArgumentError.value(amount, 'amount');
           }
           final riderData = (await tx.get(riderRef)).data();
           if (riderData == null || riderData['isOnline'] != true) {
@@ -101,7 +111,6 @@ class FareOfferRepository {
               'Update your location on Home and try again.',
             );
           }
-          final job = Job.fromDoc(jobDoc);
           final nearby = findNearbyJobs([job], location).firstOrNull;
           if (nearby == null) {
             throw const FareOfferException(

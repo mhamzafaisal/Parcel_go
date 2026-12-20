@@ -407,7 +407,7 @@ class _JobRequestScreenState extends ConsumerState<JobRequestScreen> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: job.fareOffersEnabled
-              ? RiderFareOfferAction(shipmentId: job.id)
+              ? RiderFareOfferAction(shipmentId: job.id, jobPrice: job.price)
               : Row(
                   children: [
                     Expanded(

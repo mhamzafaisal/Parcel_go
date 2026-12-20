@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum OfferStatus {
@@ -18,6 +20,16 @@ class FareOffer {
   static const int minFare = 1;
   static const int maxFare = 50000;
   static const int maxAmount = maxFare;
+
+  /// Effective fare limits for an offer on a job priced at [jobPrice].
+  ///
+  /// Matches Firestore rules: ceil(0.5 * job.price) through
+  /// floor(2 * job.price), bounded by the global 1..50000 fare limits.
+  static ({int min, int max}) fareBounds(int jobPrice) {
+    final minBound = max(minFare, (jobPrice * 0.5).ceil());
+    final maxBound = min(maxFare, (jobPrice * 2).floor());
+    return (min: minBound, max: maxBound);
+  }
 
   final String shipmentId;
   final String customerId;
